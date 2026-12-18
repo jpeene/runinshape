@@ -239,7 +239,7 @@ test('resampleRing: n+1 points, first equals last (loop closure), equal spacing'
 });
 
 test('every shape: known ids, ring starts at (0,0), ring is closed-by-wrap with no repeated neighbours', () => {
-  assert.deepStrictEqual([...RIS.SHAPE_IDS], ['square', 's27', 'heart', 'star']);
+  assert.deepStrictEqual([...RIS.SHAPE_IDS], ['square', 's27pen', 's27', 'heart', 'star']);
   for (const id of RIS.SHAPE_IDS) {
     const ring = RIS.SHAPES[id].ring;
     same(ring[0], { x: 0, y: 0 });
@@ -267,7 +267,7 @@ test('buildPlan, every shape: loop closes at the start, ideal length = target x 
 });
 
 test('corner shapes are routed through every corner', () => {
-  for (const id of ['square', 's27', 'star']) {
+  for (const id of ['square', 's27', 's27pen', 'star']) {
     const ring = RIS.SHAPES[id].ring.map(p => ({ x: p.x * 100, y: p.y * 100 }));
     const wp = RIS.cornerWaypoints(ring, RIS.SHAPES[id].n);
     ring.forEach((c, i) => assert(wp.some(w => Math.abs(w.x - c.x) < 1e-9 && Math.abs(w.y - c.y) < 1e-9), id + ' misses corner ' + i));
@@ -276,7 +276,8 @@ test('corner shapes are routed through every corner', () => {
 
 test('shape geometry: 27 is wider than tall; heart is left-right symmetric; star has 5 tips and 5 dents', () => {
   const box = ring => { const xs = ring.map(p => p.x), ys = ring.map(p => p.y); return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys) }; };
-  const b27 = box(RIS.SHAPES.s27.ring); near(b27.w / b27.h, 1.4, 1e-9, '27 aspect 14:10');
+  const bb27 = box(RIS.SHAPES.s27.ring); near(bb27.w / bb27.h, 1.4, 1e-9, 'block 27 aspect 14:10'); assert.strictEqual(RIS.SHAPES.s27.ink, undefined, 'the block 27 is one outline, all ink');
+  const b27 = box(RIS.SHAPES.s27pen.ring); near(b27.w / b27.h, 14 / 11, 1e-9, '27 aspect 14:11 (10 high, plus the via point of the way back)');
   const bh = box(RIS.SHAPES.heart.ring); near(bh.x0 + bh.x1, 0, 1e-6, 'heart symmetric about the start x'); near(bh.y0, 0, 1e-9, 'start is the bottom tip');
   const st = RIS.SHAPES.star.ring; assert.strictEqual(st.length, 10);
   const ctr = { x: -Math.cos(234 * Math.PI / 180), y: -Math.sin(234 * Math.PI / 180) };
@@ -497,6 +498,7 @@ testAsync('searchRoute: an unusable answer with nothing found yet gives best = n
 test('rotationAngles: 0 first, the range of each shape, only 0 with keepNorth', () => {
   same(RIS.rotationAngles('heart', false), [0, -15, 15, -30, 30, -45, 45]);
   same(RIS.rotationAngles('square', false), [0, 15, 30, 45, 60, 75]);
+  same(RIS.rotationAngles('s27pen', false), [0, -5, 5, -10, 10, -15, 15, -20, 20]);
   same(RIS.rotationAngles('s27', false), [0, -10, 10, -20, 20, -30, 30]);
   same(RIS.rotationAngles('star', false), [0, 12, 24, 36, 48, 60]);
   same(RIS.rotationAngles('custom', false).length, 7);
@@ -547,6 +549,37 @@ testAsync('searchShape offers several different orientations as options, the fir
   assert(res.options.length >= 3 && res.options.length <= 6, 'options ' + res.options.length);
   assert.strictEqual(res.options[0].best, res.best);
   assert.strictEqual(new Set(res.options.map((o) => o.best.angle)).size, res.options.length, 'all different orientations');
+});
+// ---- pen strokes and connectors (M10)
+test('27 is written as two pen strokes joined by two connectors; plain shapes are all ink', () => {
+  const p = RIS.buildPlan(M8START, 's27pen', 10000, 0.7), parts = RIS.idealParts(p);
+  same(parts.map((x) => x.ink), [true, false, true, false], 'the way back, with its via point, is one connector');
+  same(p.ink.filter((x) => !x).length, 3, 'three connector segments: across to the 7, and the way back over the top in two'); assert.strictEqual(p.ink.length, p.waypoints.length > 0 ? RIS.SHAPES.s27pen.ring.length : -1);
+  const blk = RIS.buildPlan(M8START, 's27', 10000, 0.7); assert.strictEqual(blk.ink, null, 'the block 27 is a plain outline'); assert.strictEqual(RIS.idealParts(blk).length, 1);
+  const sq = RIS.buildPlan(M8START, 'square', 10000, 0.7); assert.strictEqual(sq.ink, null);
+  const sp = RIS.idealParts(sq); assert.strictEqual(sp.length, 1); assert(sp[0].ink);
+  const st = RIS.idealStrokes(M8START, p); same(st.map((s) => !!s.connector), [false, true, false, true]); assert(st.every((s) => !s.closed));
+  near(RIS.polylineLengthM(p.ideal), 7000, 40, 'the loop, connectors included, is what is scaled to the target');
+});
+test('shapeScore: running along a pen-up connector is free, running elsewhere is stray', () => {
+  const p = RIS.buildPlan(M8START, 's27pen', 10000, 0.7), strokes = RIS.idealStrokes(M8START, p), loop = RIS.routeToXY(M8START, p.ideal);
+  const exact = RIS.shapeScore(strokes, loop); assert(exact.match > 99 && exact.S < 1, 'exact loop: ' + exact.match);
+  // the same loop with the second connector (the way back, 8 units long) bent far out of the way: that part is not on any connector any more
+  const con = strokes[3].pts, a = con[0], b = con[con.length - 1], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 2500 };
+  const bent = loop.slice(0, loop.length - 1).concat([mid, loop[loop.length - 1]]);
+  const away = RIS.shapeScore(strokes, bent);
+  assert(away.S > exact.S + 20 || away.match < exact.match - 3, 'bent away: S ' + away.S + ' match ' + away.match);
+  // a slightly different way along the connector (30 m beside it) still counts as the connector
+  const near30 = loop.slice(0, loop.length - 1).concat([{ x: (a.x + b.x) / 2 + 30, y: (a.y + b.y) / 2 + 30 }, loop[loop.length - 1]]);
+  assert(RIS.shapeScore(strokes, near30).match > exact.match - 3, 'near the connector is fine');
+});
+test('shapeScore: connectors are not coverage: a route that follows only the connectors scores badly', () => {
+  const p = RIS.buildPlan(M8START, 's27pen', 10000, 0.7), strokes = RIS.idealStrokes(M8START, p);
+  const route = strokes[1].pts.concat(strokes[3].pts); // the two connectors only
+  assert(RIS.shapeScore(strokes, route).match < 30);
+});
+test('shapeScore: a shape that is only connectors is rejected', () => {
+  assert.strictEqual(RIS.shapeScore([{ closed: false, connector: true, pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }], [{ x: 0, y: 0 }, { x: 100, y: 0 }]).ok, false);
 });
 // A pretend router for the square: follows the waypoints exactly (and the route is 1.3x as long) when the shape was turned by 30 degrees,
 // and wobbles all over the place for any other angle. The first waypoint after the start shows which way the shape was turned.

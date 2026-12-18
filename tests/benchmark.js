@@ -121,13 +121,14 @@ async function runCase(c) {
 
 function gallerySvg(r, size, withIdeal) {
   if (withIdeal === undefined) withIdeal = true;
-  const ideal = RIS.idealStrokes(r.start, r.best.plan)[0].pts.map((p) => ({ x: p.x + r.score.shift.x, y: p.y + r.score.shift.y }));
+  const strokes = RIS.idealStrokes(r.start, r.best.plan).map((s) => ({ closed: s.closed, connector: s.connector, pts: s.pts.map((p) => ({ x: p.x + r.score.shift.x, y: p.y + r.score.shift.y })) }));
+  const ideal = [].concat(...strokes.map((s) => s.pts));
   const route = RIS.routeToXY(r.start, r.best.route.line), all = ideal.concat(route);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   all.forEach((p) => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
   const k = Math.max(x1 - x0, y1 - y0) || 1, W = size || 220, sc = (W - 20) / k, ox = 10 + ((W - 20) - (x1 - x0) * sc) / 2, oy = 10 + ((W - 20) - (y1 - y0) * sc) / 2;
   const pt = (p) => ((p.x - x0) * sc + ox).toFixed(1) + ',' + ((y1 - p.y) * sc + oy).toFixed(1);
-  return '<svg viewBox="0 0 ' + W + ' ' + W + '" width="' + W + '" height="' + W + '">' + (withIdeal ? '<polygon class="ideal" points="' + ideal.map(pt).join(' ') + '" fill="none" stroke="#1B1B1B" stroke-width="1.5" stroke-dasharray="2 4"/>' : '') +
+  return '<svg viewBox="0 0 ' + W + ' ' + W + '" width="' + W + '" height="' + W + '">' + (withIdeal ? strokes.map((s) => '<' + (s.closed ? 'polygon' : 'polyline') + ' class="ideal" points="' + s.pts.map(pt).join(' ') + '" fill="none" stroke="#1B1B1B" stroke-width="' + (s.connector ? 1 : 1.5) + '" stroke-opacity="' + (s.connector ? 0.35 : 1) + '" stroke-dasharray="' + (s.connector ? '6 4' : '2 4') + '"/>').join('') : '') +
     '<polyline points="' + route.map(pt).join(' ') + '" fill="none" stroke="#C8400B" stroke-width="2.5" stroke-linejoin="round"/>' +
     '<circle cx="' + pt({ x: 0, y: 0 }).split(',')[0] + '" cy="' + pt({ x: 0, y: 0 }).split(',')[1] + '" r="4" fill="#1B1B1B"/></svg>';
 }
@@ -178,7 +179,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
     const order = picks.map((p, i) => ({ p: p, k: (i * 7 + 3) % picks.length })).sort((a, b) => a.k - b.k).map((x) => x.p);
     const figs = order.map((r, i) => {
       const meta = r.row.shape + ' | ' + r.row.place + ' ' + r.row.km + ' km | real ' + r.row.realKm + ' km | match ' + r.row.match;
-      const names = { square: 'Square', s27: '27', heart: 'Heart', star: 'Star' };
+      const names = { square: 'Square', s27: '27 block', s27pen: '27 pen', heart: 'Heart', star: 'Star' };
       return '<figure data-meta="' + esc(meta) + '"><figcaption><b>' + (i + 1) + '. ' + esc(names[r.row.shape] || r.row.shape) + '</b>, ' + r.row.realKm + ' km</figcaption>' + gallerySvg(r) +
         '<div class="rate" role="group" aria-label="Rate route ' + (i + 1) + '"><button type="button" data-v="good">Good</button><button type="button" data-v="okay">Okay</button><button type="button" data-v="bad">Bad</button></div></figure>';
     }).join('\n');

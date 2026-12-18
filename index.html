@@ -65,7 +65,7 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
 .chip{min-height:44px;min-width:56px;padding:0 14px;border-radius:22px;border:2px solid #1B1B1B;background:#fff;font-size:16px;font-weight:700}
 .chip[aria-pressed="true"]{background:#1B1B1B;color:#fff}
 .busy{opacity:.7;pointer-events:none}
-.shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.shapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .shp{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:96px;padding:8px 4px 6px;border:2px solid #8A8A8A;border-radius:12px;background:#fff;font-size:14px;font-weight:700}
 .shp svg{width:100%;height:48px}
 .shp{font-size:13px!important}
@@ -170,6 +170,7 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
         <p style="font-weight:700;color:#1B1B1B" id="routeDev"></p>
         <p style="margin-bottom:4px" id="routeMatch"></p>
         <p style="margin-bottom:4px" id="routeTurn" hidden></p>
+        <div class="msg" id="routePoor" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span data-s="routePoor"></span></div>
         <div id="optsWrap" hidden><div class="lbl" id="optsLbl" data-s="optionsLabel"></div><div class="opts" id="opts" role="group" aria-labelledby="optsLbl"></div><p style="margin:8px 0 0;font-size:14px" data-s="optionsHelp"></p></div>
         <p style="font-size:14px" data-s="routeNote"></p>
       </div>
@@ -212,7 +213,7 @@ var RIS = (function () {
     nudgeN: 'Move pin 50 m north', nudgeS: 'Move pin 50 m south', nudgeW: 'Move pin 50 m west', nudgeE: 'Move pin 50 m east',
     yourStart: 'Your start', movePin: 'Move pin', otherStart: 'Choose another start',
     chooseShape: 'Choose your shape', nextH: 'How far do you want to run?',
-    shapeLabel: 'Shape', shapeHelp: 'The dot marks your start and finish.', shSquare: 'Square', sh27: '27', shHeart: 'Heart', shStar: 'Star',
+    shapeLabel: 'Shape', shapeHelp: 'The dot marks your start and finish.', shSquare: 'Square', sh27: '27 block', sh27pen: '27 pen', shHeart: 'Heart', shStar: 'Star',
     selected: 'Selected', routeShape: 'Shape: {name}', shCustom: 'Custom',
     drawH: 'Draw your shape', drawHelp: 'Tap the map to add corners, or move the map and use the button. We close the outline for you and place it so your start is on it.',
     drawCount: '{n} of {max} points', undo: 'Undo', clear: 'Clear', addAtCross: 'Add point at the cross', drawDone: 'Use this shape', editDrawing: 'Edit drawing',
@@ -229,7 +230,7 @@ var RIS = (function () {
     optionsLabel: 'Options we found', optionsHelp: 'Pick the one that looks best to you. A dashed frame means the distance is outside the allowed range.',
     optionName: 'Option {n}: match {match} of 100, {km}, {pct}% from your target', optionLive: 'Option {n} selected: {km}.', optOff: '{pct}% off', optBest: 'suggested',
     keepNorth: 'Keep the shape upright', keepNorthHelp: 'Off: we may turn the shape a little to fit the streets here. On: it always stays upright.',
-    routeMatch: 'Shape match: {n} of 100 ({word}).', matchGood: 'good', matchOkay: 'okay', matchRough: 'rough', routeTurn: 'We turned the shape {deg}° to fit the streets.',
+    routeMatch: 'Shape match: {n} of 100 ({word}).', matchGood: 'good', matchOkay: 'okay', matchRough: 'rough', routePoor: 'This shape fits the streets here poorly. Try a longer distance, another shape or another start, or look at the other options.', routeTurn: 'We turned the shape {deg}° to fit the streets.',
     devMargin: '{pct}% from your target. Up to {max}% is allowed so the shape stays recognisable.',
     devWithin: 'Within {pct}% of your target.', devOff: '{pct}% from your target. This is the closest we found here.',
     liveStartSet: 'Start set: {label}.', livePinMode: 'Pin mode. Move the map until the cross sits on your start.',
@@ -364,15 +365,33 @@ var RIS = (function () {
     var sa = (234 + si * 36) * Math.PI / 180, sr = si % 2 ? 0.5 : 1;
     star.push({ x: sr * Math.cos(sa), y: sr * Math.sin(sa) });
   }
-  // "27": block digits, 6 wide, 10 high, strokes 2 thick. Walk round the outline of the 2, cross the 2-unit gap, walk round the
-  // 7, and come back across the gap. The gap (2 units) is travelled twice; everything else once.
+  // A shape is a closed loop (the ring) in which every segment is either ink or a pen-up connector. A shape made of several strokes is
+  // written as its strokes one after another; the jump from the end of one stroke to the start of the next, and the way back to the first
+  // stroke, are connectors: travel that costs distance but is not part of the picture (docs/PRD.md 16.5). A plain outline is all ink.
+  function fromStrokes(strokes) {
+    var ring = [], ink = [];
+    strokes.forEach(function (st, si) {
+      st.forEach(function (p, i) { ring.push({ x: p[0], y: p[1] }); ink.push(i < st.length - 1); }); // the last point of a stroke leads to a connector
+    });
+    return { ring: ring, ink: ink };
+  }
+  // "27" as block digits, 6 wide, 10 high, strokes 2 thick: walk round the outline of the 2, cross the 2-unit gap, walk round the 7, and come
+  // back across the gap (the gap is travelled twice). The route circles both sides of every stroke, so the digits come out fat.
   var TWO_SEVEN = [[6, 9], [6, 10], [0, 10], [0, 8], [4, 8], [4, 6], [0, 6], [0, 0], [6, 0], [6, 2], [2, 2], [2, 4], [6, 4],
     [6, 9], [8, 9], [8, 10], [14, 10], [14, 0], [12, 0], [12, 8], [8, 8], [8, 9]];
+  // "27" written with a pen: a 2 and a 7, each one thin stroke, 6 wide and 10 high, 2 apart. The 7 is written from its foot up and back along
+  // its top bar, so both connectors are short: along the baseline from the 2 to the 7, and from the end of the 7 back to the start of the 2.
+  var S27 = fromStrokes([
+    [[0, 8], [1, 9.4], [3, 10], [5, 9.4], [6, 8], [5.6, 6.4], [0, 0], [6, 0]],
+    [[10, 0], [14, 10], [8, 10]],
+    [[4, 11]] // a via point of the way back, so the connector runs over the top of the 2 and not through its bowl
+  ]);
   var SHAPES = {
     // rot: the angles (degrees, counter-clockwise) the search may turn the shape through, about the start. A square looks the same every 90
     // degrees and a star every 72, so one turn of symmetry is enough; a heart or text must stay roughly upright.
     square: { key: 'shSquare', corners: true, n: 16, ring: shift(pts([[0.5, 0], [1, 0], [1, 1], [0, 1], [0, 0]])), rot: { from: 0, to: 75, step: 15 } },
     s27: { key: 'sh27', corners: true, n: 30, ring: shift(pts(TWO_SEVEN)), rot: { from: -30, to: 30, step: 10 } },
+    s27pen: { key: 'sh27pen', corners: true, n: 22, ring: shift(S27.ring), ink: S27.ink, rot: { from: -20, to: 20, step: 5 } }, // text stays readable only within a few degrees of upright
     heart: { key: 'shHeart', corners: false, n: 28, ring: shift(heart), rot: { from: -45, to: 45, step: 15 } },
     star: { key: 'shStar', corners: true, n: 20, ring: shift(star), rot: { from: 0, to: 60, step: 12 } }
   };
@@ -388,7 +407,7 @@ var RIS = (function () {
     var c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
     return ring.map(function (p) { return { x: p.x * c - p.y * s, y: p.x * s + p.y * c }; });
   }
-  var SHAPE_IDS = ['square', 's27', 'heart', 'star'];
+  var SHAPE_IDS = ['square', 's27pen', 's27', 'heart', 'star'];
   function shapeById(id) { return SHAPES[id] || SHAPES.square; }
   // Every ring vertex, plus extra points so no gap is much longer than ring length / n. Ends on the start (closed).
   function cornerWaypoints(ring, n) {
@@ -407,7 +426,7 @@ var RIS = (function () {
     var sh = shapeId === 'custom' && customRing ? { corners: true, n: CUSTOM_N, ring: customRing } : shapeById(shapeId), f = (targetM * scale) / ringLengthM(sh.ring);
     var ring = (angleDeg ? rotateRing(sh.ring, angleDeg) : sh.ring).map(function (p) { return { x: p.x * f, y: p.y * f }; });
     var wp = sh.corners ? cornerWaypoints(ring, sh.n) : resampleRing(ring, sh.n);
-    return { angle: angleDeg || 0, ideal: outlineToLatLon(start, ring.concat([ring[0]])), waypoints: outlineToLatLon(start, wp), unitM: f,
+    return { angle: angleDeg || 0, ink: sh.ink || null, ideal: outlineToLatLon(start, ring.concat([ring[0]])), waypoints: outlineToLatLon(start, wp), unitM: f,
       sharp: outlineToLatLon(start, sharpVertices(ring, SHARP_TURN_DEG)), keepM: ringLengthM(ring) / sh.n * 0.5 };
   }
 
@@ -676,7 +695,7 @@ var RIS = (function () {
   // The ideal is a list of strokes { pts: [{x,y}], closed: bool }; the route is a loop given as [{x,y}]. See docs/PRD.md 16.3.
   // The 0-100 number is calibrated on 12 routes the owner rated by eye (18 Dec 2026): about 75 and up looked good, 50 to 75 okay, below 50 bad.
   // The ordering of the ratings did not depend on how C, T and S are weighted, only on the size normalisation; zeroAtError sets the scale.
-  var MATCH = { stepM: 25, shiftMax: 0.10, retraceTolM: 8, retraceMinArcM: 100, retraceCap: 0.10, strayTrim: 0.10, strayWeight: 0.5, zeroAtError: 0.07 };
+  var MATCH = { stepM: 25, shiftMax: 0.10, retraceTolM: 8, retraceMinArcM: 100, retraceCap: 0.10, strayTrim: 0.10, strayWeight: 0.5, zeroAtError: 0.07, connectorRadius: 0.08 };
   function distPointSegment(p, a, b) {
     var dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
     var t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
@@ -740,8 +759,11 @@ var RIS = (function () {
     all.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
     var diag = Math.hypot(x1 - x0, y1 - y0);
     if (!(diag > 0) || route.length < 2) return { ok: false };
+    // pen-up connectors are travel, not picture: they are not covered, do not pull the shift, and a route sample that runs along one is not stray
+    var inkStrokes = strokes.filter(function (s) { return !s.connector; }), conStrokes = strokes.filter(function (s) { return s.connector; });
     var idealSamples = [];
-    strokes.forEach(function (s) { idealSamples = idealSamples.concat(sampleStroke(s.pts, s.closed, o.stepM)); });
+    inkStrokes.forEach(function (s) { idealSamples = idealSamples.concat(sampleStroke(s.pts, s.closed, o.stepM)); });
+    if (!idealSamples.length) return { ok: false };
     var rs = sampleStroke(route, false, o.stepM), stepActual = Math.max(1e-9, polyXYLength(route) / Math.max(1, rs.length - 1));
     var flags = retracedFlags(rs, stepActual, o.retraceTolM, o.retraceMinArcM);
     // shift: a recognisable shape drawn a little to one side is still the shape. Move the ideal by the mean offset to the nearest route
@@ -757,15 +779,17 @@ var RIS = (function () {
       var len = Math.hypot(shift.x, shift.y), cap = o.shiftMax * diag;
       if (len > cap) shift = { x: shift.x * cap / len, y: shift.y * cap / len };
     }
-    var movedStrokes = strokes.map(function (s) { return { closed: s.closed, pts: s.pts.map(function (p) { return { x: p.x + shift.x, y: p.y + shift.y }; }) }; });
+    var moveS = function (s) { return { closed: s.closed, pts: s.pts.map(function (p) { return { x: p.x + shift.x, y: p.y + shift.y }; }) }; };
+    var movedStrokes = inkStrokes.map(moveS), movedCon = conStrokes.map(moveS);
     var cov = idealSamples.map(function (p) { return nearestOnPolyline({ x: p.x + shift.x, y: p.y + shift.y }, route, false).d; });
     var dStray = rs.map(function (p) {
-      var best = Infinity; for (si = 0; si < movedStrokes.length; si++) best = Math.min(best, nearestOnPolyline(p, movedStrokes[si].pts, movedStrokes[si].closed).d);
-      return best;
+      var best = Infinity, con = Infinity; for (si = 0; si < movedStrokes.length; si++) best = Math.min(best, nearestOnPolyline(p, movedStrokes[si].pts, movedStrokes[si].closed).d);
+      for (si = 0; si < movedCon.length; si++) con = Math.min(con, nearestOnPolyline(p, movedCon[si].pts, movedCon[si].closed).d);
+      return con < best && con <= o.connectorRadius * diag ? null : best; // null: travelling along a connector
     });
     // retraced pieces are free, up to retraceCap of the route (the ones farthest from the ideal are forgiven first)
     var retraced = [], kept = [];
-    dStray.forEach(function (d, i) { if (flags[i]) retraced.push(d); else kept.push(d); });
+    dStray.forEach(function (d, i) { if (d === null) return; if (flags[i]) retraced.push(d); else kept.push(d); });
     retraced.sort(function (a, b) { return b - a; });
     var free = Math.floor(o.retraceCap * rs.length);
     retraced.slice(free).forEach(function (d) { kept.push(d); });
@@ -777,8 +801,23 @@ var RIS = (function () {
   }
   function polyXYLength(pts) { var s = 0; for (var i = 1; i < pts.length; i++) s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return s; }
   // The ideal outline of a plan (lat/lon, closed by repeating the first point) as strokes in metres around origin.
+  // The ideal loop of a plan cut into parts: runs of ink segments and runs of connectors, each a list of lat/lon points. A plain outline (all
+  // ink) is one part that goes all the way round and comes back to its first point.
+  function idealParts(plan) {
+    var P = plan.ideal, n = P.length - 1, parts = [], cur = null;
+    for (var i = 0; i < n; i++) {
+      var ink = plan.ink ? plan.ink[i] !== false : true;
+      if (!cur || cur.ink !== ink) { cur = { ink: ink, pts: [P[i]] }; parts.push(cur); }
+      cur.pts.push(P[i + 1]);
+    }
+    return parts;
+  }
+  // The same as strokes in metres around origin, for shapeScore. A plain outline is one closed stroke; otherwise open strokes, with the
+  // connectors marked.
   function idealStrokes(origin, plan) {
-    return [{ closed: true, pts: plan.ideal.slice(0, plan.ideal.length - 1).map(function (p) { return toXY(origin, p); }) }];
+    var parts = idealParts(plan), xy = function (a) { return a.map(function (p) { return toXY(origin, p); }); };
+    if (parts.length === 1 && parts[0].ink) return [{ closed: true, pts: xy(parts[0].pts.slice(0, parts[0].pts.length - 1)) }];
+    return parts.map(function (p) { return { closed: false, connector: !p.ink, pts: xy(p.pts) }; });
   }
   function routeToXY(origin, line) { return line.map(function (p) { return toXY(origin, p); }); }
 
@@ -803,7 +842,7 @@ var RIS = (function () {
   }
 
   return { searchShape: searchShape, pickBest: pickBest, pickOptions: pickOptions, rescale: rescale, rotationAngles: rotationAngles, rotateRing: rotateRing, MARGIN: MARGIN, SCORE_EPS: SCORE_EPS,
-    searchRoute: searchRoute, shapeScore: shapeScore, sampleStroke: sampleStroke, idealStrokes: idealStrokes, routeToXY: routeToXY, MATCH: MATCH,
+    searchRoute: searchRoute, shapeScore: shapeScore, sampleStroke: sampleStroke, idealStrokes: idealStrokes, idealParts: idealParts, routeToXY: routeToXY, MATCH: MATCH,
     TOLERANCE: TOLERANCE, MAX_TRIES: MAX_TRIES, deviation: deviation, withinTolerance: withinTolerance, nextScale: nextScale, nextScaleFromHistory: nextScaleFromHistory, closer: closer,
     MAX_DRAW_POINTS: MAX_DRAW_POINTS, validateDrawing: validateDrawing, drawingToRing: drawingToRing, nearestOnRing: nearestOnRing, toXY: toXY, ringShift: shift,
     MIN_KM: MIN_KM, MAX_KM: MAX_KM, STEP_KM: STEP_KM, DETOUR_GUESS: DETOUR_GUESS, SHAPES: SHAPES, SHAPE_IDS: SHAPE_IDS, shapeById: shapeById, cornerWaypoints: cornerWaypoints, buildPlan: buildPlan, ROUTE_MIN_GAP_MS: ROUTE_MIN_GAP_MS,
@@ -877,6 +916,7 @@ var RIS = (function () {
       var pct = Math.round(Math.abs(S.dev) * 1000) / 10; $('routeDev').textContent = RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.TOLERANCE) ? t('devWithin', { pct: RIS.TOLERANCE * 100 }) : RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.MARGIN) ? t('devMargin', { pct: pct, max: RIS.MARGIN * 100 }) : t('devOff', { pct: pct });
       $('routeMatch').textContent = S.match === null ? '' : t('routeMatch', { n: Math.round(S.match), word: t(S.match >= 75 ? 'matchGood' : S.match >= 50 ? 'matchOkay' : 'matchRough') });
       var turned = Math.round(S.angle); $('routeTurn').hidden = !turned; $('routeTurn').textContent = turned ? t('routeTurn', { deg: Math.abs(turned) }) : ''; }
+    show('routePoor', !!S.route && S.match !== null && S.match < 50);
     renderOptions();
     var denied = S.gps === 'denied';
     show('gpsTag', denied); show('gpsMsg', denied);
@@ -978,7 +1018,7 @@ var RIS = (function () {
     b.addEventListener('click', function () { S.km = km; S.distMsg = ''; $('dist').value = String(km); render(); });
     $('chips').appendChild(b);
   });
-  function shapePreview(ring) {
+  function shapePreview(ring, ink) {
     var NS = 'http://www.w3.org/2000/svg';
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     ring.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
@@ -986,19 +1026,30 @@ var RIS = (function () {
     var svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', [x0 - pad - (k - w) / 2, 0, k + 2 * pad, k + 2 * pad].join(' '));
     var offY = (k - hgt) / 2;
-    var pts = ring.concat([ring[0]]).map(function (p) { return (p.x).toFixed(2) + ',' + (y1 - p.y + pad + offY).toFixed(2); }).join(' ');
-    var pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#1B1B1B');
-    pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+    var xy = function (p) { return (p.x).toFixed(2) + ',' + (y1 - p.y + pad + offY).toFixed(2); }, g = document.createElementNS(NS, 'g');
+    // runs of ink are solid; pen-up connectors (travel, not picture) are faint and dashed
+    var runs = [], cur = null, n = ring.length;
+    for (var i = 0; i < n; i++) {
+      var isInk = ink ? ink[i] !== false : true;
+      if (!cur || cur.ink !== isInk) { cur = { ink: isInk, pts: [ring[i]] }; runs.push(cur); }
+      cur.pts.push(ring[(i + 1) % n]);
+    }
+    runs.forEach(function (r) {
+      var pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', r.pts.map(xy).join(' ')); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#1B1B1B');
+      pl.setAttribute('stroke-width', r.ink ? '2.5' : '1.2'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+      if (!r.ink) { pl.setAttribute('stroke-dasharray', '3 3'); pl.setAttribute('stroke-opacity', '0.45'); }
+      g.appendChild(pl);
+    });
     var dot = document.createElementNS(NS, 'circle'); dot.setAttribute('cx', ring[0].x.toFixed(2)); dot.setAttribute('cy', (y1 - ring[0].y + pad + offY).toFixed(2));
     dot.setAttribute('r', (k * 0.07).toFixed(2)); dot.setAttribute('fill', '#C8400B'); dot.setAttribute('stroke', '#fff'); dot.setAttribute('stroke-width', (k * 0.03).toFixed(2));
-    svg.setAttribute('aria-hidden', 'true'); svg.appendChild(pl); svg.appendChild(dot); return svg;
+    svg.setAttribute('aria-hidden', 'true'); svg.appendChild(g); svg.appendChild(dot); return svg;
   }
   RIS.SHAPE_IDS.forEach(function (id) {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'shp'; b.dataset.id = id; b.setAttribute('aria-pressed', 'false');
     var chk = document.createElement('span'); chk.className = 'chk'; chk.setAttribute('aria-hidden', 'true');
     chk.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
     var nm = document.createElement('span'); nm.textContent = t(RIS.shapeById(id).key);
-    b.appendChild(chk); b.appendChild(shapePreview(RIS.shapeById(id).ring)); b.appendChild(nm);
+    b.appendChild(chk); b.appendChild(shapePreview(RIS.shapeById(id).ring, RIS.shapeById(id).ink)); b.appendChild(nm);
     b.addEventListener('click', function () { S.shape = id; render(); });
     $('shapes').appendChild(b);
   });
@@ -1069,8 +1120,10 @@ var RIS = (function () {
     routeLayer = L.layerGroup([
       L.polyline(ll(line), { color: '#fff', weight: 9, opacity: .9, interactive: false }),
       L.polyline(ll(line), { color: '#C8400B', weight: 5, opacity: 1, interactive: false }),
-      L.polyline(ll(plan.ideal), { color: '#1B1B1B', weight: 2.5, opacity: .85, dashArray: '1 7', lineCap: 'round', interactive: false })
-    ]).addTo(map);
+    ].concat(RIS.idealParts(plan).map(function (part) { // the picture dotted and dark; pen-up connectors (travel, not picture) fainter and dashed
+      return L.polyline(ll(part.pts), part.ink ? { color: '#1B1B1B', weight: 2.5, opacity: .85, dashArray: '1 7', lineCap: 'round', interactive: false }
+        : { color: '#1B1B1B', weight: 1.5, opacity: .4, dashArray: '6 6', interactive: false });
+    }))).addTo(map);
     map.fitBounds(L.polyline(ll(line.concat(plan.ideal))).getBounds(), { padding: [30, 30] });
   }
   function requestRoute(waypoints) {
@@ -1116,12 +1169,13 @@ var RIS = (function () {
   }
   // A small drawing of one option: the route (solid) and the ideal shape (dotted), both north up, scaled to fit.
   function thumbSvg(opt) {
-    var route = RIS.routeToXY(S.start, opt.best.route.line), ideal = opt.best.plan.ideal.map(function (p) { return RIS.toXY(S.start, p); }), all = route.concat(ideal), W = 100;
+    var route = RIS.routeToXY(S.start, opt.best.route.line), ideal = opt.best.plan.ideal.map(function (p) { return RIS.toXY(S.start, p); }), all = route.concat(ideal), W = 100,
+      parts = RIS.idealParts(opt.best.plan).map(function (q) { return { ink: q.ink, pts: q.pts.map(function (p) { return RIS.toXY(S.start, p); }) }; });
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     all.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
     var k = Math.max(x1 - x0, y1 - y0) || 1, sc = (W - 8) / k, ox = 4 + ((W - 8) - (x1 - x0) * sc) / 2, oy = 4 + ((W - 8) - (y1 - y0) * sc) / 2;
     var pts = function (a) { return a.map(function (p) { return ((p.x - x0) * sc + ox).toFixed(1) + ',' + ((y1 - p.y) * sc + oy).toFixed(1); }).join(' '); };
-    return '<svg viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true" focusable="false"><polyline points="' + pts(ideal) + '" fill="none" stroke="#8A8A8A" stroke-width="1.6" stroke-dasharray="1 3" stroke-linecap="round"/><polyline points="' + pts(route) + '" fill="none" stroke="#C8400B" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+    return '<svg viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true" focusable="false">' + parts.map(function (q) { return '<polyline points="' + pts(q.pts) + '" fill="none" stroke="#8A8A8A" stroke-width="' + (q.ink ? 1.6 : 1) + '" stroke-dasharray="' + (q.ink ? '1 3' : '4 3') + '" stroke-opacity="' + (q.ink ? 1 : 0.5) + '" stroke-linecap="round"/>'; }).join('') + '<polyline points="' + pts(route) + '" fill="none" stroke="#C8400B" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
   }
   function renderOptions() {
     var box = $('opts'), many = S.mode === 'route' && S.options.length > 1;

@@ -7,6 +7,6 @@
     { "id": "rotterdam-centraal", "name": "Rotterdam Centraal (station area)", "lat": 51.9244, "lon": 4.469 },
     { "id": "amsterdam-vondelpark", "name": "Amsterdam, Vondelpark west (park edge)", "lat": 52.3579, "lon": 4.8686 }
   ],
-  "shapes": ["square", "s27", "heart", "star"],
+  "shapes": ["square", "s27", "s27pen", "heart", "star"],
   "distancesKm": [5, 10, 15]
 }
