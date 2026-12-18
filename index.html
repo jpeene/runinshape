@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RunInShape</title>
+<!-- Leaflet 1.9.4, pinned, with integrity hashes. The only external library (see CLAUDE.md). -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#E7E6E0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1B1B1B}
+button,input{font:inherit}
+button{cursor:pointer;color:#1B1B1B}
+:focus-visible{outline:3px solid #1B1B1B;outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* layout: map on top (about 42%), bottom sheet in the thumb zone */
+.app{position:relative;display:flex;flex-direction:column;width:100%;max-width:430px;height:100vh;height:100dvh;margin:0 auto;background:#fff;overflow:hidden;box-shadow:0 0 0 1px #C9C9C0}
+.mapwrap{position:relative;flex:0 0 42%;min-height:260px}
+#map{position:absolute;inset:0;background:#ECECE6}
+.leaflet-tile-pane{filter:grayscale(.75) contrast(.94) brightness(1.05)}
+.leaflet-bar a{width:44px;height:44px;line-height:44px;font-size:22px}
+.leaflet-top.leaflet-right{top:4px;right:4px}
+.brand{position:absolute;left:12px;top:12px;z-index:800;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:22px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.22);font-size:15px;font-weight:800}
+.cross{position:absolute;left:50%;top:calc(50% - 10px);z-index:800;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:none}
+.start-marker{width:28px;height:28px;border-radius:50%;background:#1B1B1B;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+.start-marker i{display:block;width:8px;height:8px;border-radius:50%;background:#fff}
+.sheet{position:relative;z-index:900;flex:1;min-height:0;display:flex;flex-direction:column;margin-top:-20px;border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -4px 20px rgba(0,0,0,.14)}
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 12px}
+.footer{flex:none;display:flex;flex-direction:column;gap:2px;padding:12px 20px calc(18px + env(safe-area-inset-bottom));border-top:1px solid #E4E4DD;background:#fff}
+
+/* type and controls */
+.step{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:700;color:#4A4A4A}
+.bars{display:flex;gap:6px;margin:0 0 14px}.bars span{flex:1;height:6px;border-radius:3px;background:#D5D5CC}.bars span.on{background:#1B1B1B}
+h1{margin:0 0 6px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+p{margin:0 0 14px;font-size:16px;line-height:1.4;color:#4A4A4A}
+label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;padding:12px 16px;border-radius:14px;border:2px solid #1B1B1B;background:#fff;font-size:17px;font-weight:600;line-height:1.2;text-align:center}
+.btn.pri{background:#C8400B;border-color:#C8400B;color:#fff;font-size:18px;font-weight:700;min-height:56px}
+.btn.sm{width:auto;min-height:44px;padding:8px 14px;font-size:15px}
+.btn[aria-disabled="true"]{background:#ECECE6;border:2px dashed #A5A59C;color:#5C5C5C;cursor:not-allowed}
+.link{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 6px;border:0;background:none;font-size:16px;font-weight:600;text-decoration:underline}
+.field{position:relative}
+.inp{width:100%;min-height:52px;padding:0 112px 0 14px;border:2px solid #8A8A8A;border-radius:12px;background:#fff;font-size:16px;color:#1B1B1B}
+.inp.bad{border-color:#B42318;box-shadow:0 0 0 1px #B42318}
+.field .btn{position:absolute;right:4px;top:4px}
+.msg{display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:15px;line-height:1.35}
+.msg svg{flex:none;margin-top:1px}
+.tag{font-size:13px;font-weight:700;border:1.5px solid #5C5C5C;border-radius:8px;padding:1px 6px}
+.results{list-style:none;margin:6px 0 0;padding:0;border:2px solid #8A8A8A;border-radius:12px;overflow:hidden}
+.results button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 10px;border:0;border-bottom:1px solid #E4E4DD;background:#fff;font-size:16px;text-align:left}
+.results li:last-child button{border-bottom:0}
+.results span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.startcard{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 12px 12px 14px;border:2px solid #1B1B1B;border-radius:14px}
+.startcard .t{min-width:0;flex:1}.startcard small{display:block;font-size:13px;font-weight:700;color:#4A4A4A}
+.startcard strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+.nudge{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:230px;margin:6px auto 0}
+.nudge .btn{padding:0}.nudge .mid{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#4A4A4A}
+.leaflet-container{font-family:inherit}
+.stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}.stepper .btn{padding:0}.stepper .inp{padding:0 10px;text-align:center;font-size:24px;font-weight:800}
+.chips{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.chip{min-height:44px;min-width:56px;padding:0 14px;border-radius:22px;border:2px solid #1B1B1B;background:#fff;font-size:16px;font-weight:700}
+.chip[aria-pressed="true"]{background:#1B1B1B;color:#fff}
+.busy{opacity:.7;pointer-events:none}
+.shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.shp{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:96px;padding:8px 4px 6px;border:2px solid #8A8A8A;border-radius:12px;background:#fff;font-size:14px;font-weight:700}
+.shp svg{width:100%;height:48px}
+.shp{font-size:13px!important}
+.shp .pv{display:block;width:100%}
+.shp .chk svg{width:14px;height:14px}
+.drawrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+.shp[aria-pressed="true"]{border:3px solid #1B1B1B;padding:7px 3px 5px;background:#F4F3EE}
+.shp .chk{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#1B1B1B;color:#fff;display:none;align-items:center;justify-content:center}
+.shp[aria-pressed="true"] .chk{display:flex}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mapwrap">
+    <div id="map" role="application" aria-label="Map"></div>
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C8400B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17V9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8"/></svg><span data-s="appName"></span></div>
+    <div class="cross" id="cross" hidden><svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><g stroke="#fff" stroke-width="7" stroke-linecap="round"><circle cx="24" cy="24" r="9"/><path d="M24 3v12M24 33v12M3 24h12M33 24h12"/></g><g stroke="#1B1B1B" stroke-width="3" stroke-linecap="round"><circle cx="24" cy="24" r="9"/><path d="M24 3v12M24 33v12M3 24h12M33 24h12"/></g></svg></div>
+  </div>
+
+  <section class="sheet" aria-label="Start location">
+    <div class="scroll">
+      <div class="step"><span id="stepText"></span><button class="link" id="btnBack" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span data-s="back"></span></button></div>
+      <div class="bars" aria-hidden="true"><span class="on"></span><span id="bar2"></span><span id="bar3"></span></div>
+
+      <!-- pick a start -->
+      <div id="panePick">
+        <h1 data-s="startH"></h1>
+        <p data-s="startPitch"></p>
+        <button class="btn" id="btnGps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span data-s="useLocation"></span><span class="tag" id="gpsTag" data-s="gpsNA" hidden></span></button>
+        <div class="msg" id="gpsMsg" role="alert" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B54708" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span data-s="gpsDenied"></span></div>
+        <form id="searchForm" novalidate>
+          <label class="lbl" for="q" data-s="searchLabel"></label>
+          <div class="field"><input class="inp" id="q" type="search" autocomplete="off" maxlength="200" aria-describedby="searchMsg"><button class="btn sm" type="submit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span data-s="searchBtn"></span></button></div>
+        </form>
+        <div class="msg" id="searchMsg" role="alert" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span id="searchMsgText"></span></div>
+        <ul class="results" id="results" hidden></ul>
+        <button class="btn" id="btnPin" style="margin-top:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-s="dropPin"></span></button>
+      </div>
+
+      <!-- pin placement -->
+      <div id="panePin" hidden>
+        <h1 data-s="pinH"></h1>
+        <p data-s="pinHelp"></p>
+        <div class="nudge">
+          <span></span><button class="btn" data-nudge="n" id="nN"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><span></span>
+          <button class="btn" data-nudge="w" id="nW"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span class="mid" data-s="nudgeStep"></span><button class="btn" data-nudge="e" id="nE"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <span></span><button class="btn" data-nudge="s" id="nS"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><span></span>
+        </div>
+      </div>
+
+      <!-- start confirmed -->
+      <div id="paneDone" hidden>
+        <h1 data-s="startH"></h1>
+        <div class="startcard">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="#1B1B1B" stroke="#1B1B1B" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5" fill="#fff"/></svg>
+          <div class="t"><small data-s="yourStart"></small><strong id="startLabel"></strong></div>
+          <button class="btn sm" id="btnMovePin" data-s="movePin"></button>
+        </div>
+        <button class="link" id="btnOther" style="margin-top:6px" data-s="otherStart"></button>
+      </div>
+
+      <!-- distance -->
+      <div id="paneNext" hidden>
+        <h1 data-s="nextH"></h1>
+        <div class="lbl" id="shapeLbl" style="margin-top:4px" data-s="shapeLabel"></div>
+        <div class="shapes" id="shapes" role="group" aria-labelledby="shapeLbl"></div>
+        <p style="margin:8px 0 0;font-size:14px" data-s="shapeHelp"></p>
+        <button class="link" id="editDraw" type="button" data-s="editDrawing" hidden></button>
+        <label class="lbl" for="dist" data-s="distLabel"></label>
+        <div class="stepper">
+          <button class="btn" id="dLess" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+          <input class="inp" id="dist" type="text" inputmode="decimal" autocomplete="off" maxlength="5" aria-describedby="distMsg distHelp">
+          <button class="btn" id="dMore" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <p id="distHelp" style="margin:8px 0 0;font-size:14px" data-s="distHelp"></p>
+        <div class="msg" id="distMsg" role="alert" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span id="distMsgText"></span></div>
+      </div>
+
+      <!-- draw your own shape -->
+      <div id="paneDraw" hidden>
+        <h1 data-s="drawH"></h1>
+        <p data-s="drawHelp"></p>
+        <div class="drawrow"><strong id="drawCount"></strong><span style="display:flex;gap:8px"><button class="btn sm" id="dUndo" type="button" data-s="undo"></button><button class="btn sm" id="dClear" type="button" data-s="clear"></button></span></div>
+        <button class="btn" id="dAdd" type="button" data-s="addAtCross"></button>
+        <div class="msg" id="drawMsg" role="alert" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span id="drawMsgText"></span></div>
+      </div>
+
+      <!-- result -->
+      <div id="paneRoute" hidden>
+        <h1 data-s="routeH"></h1>
+        <div class="startcard" style="margin-top:4px"><div class="t"><small data-s="routeActual"></small><strong id="routeKm" style="font-size:26px"></strong></div></div>
+        <p style="margin-top:10px;margin-bottom:2px" id="routeShape"></p>
+        <p style="margin-bottom:4px" id="routeTarget"></p>
+        <p style="font-weight:700;color:#1B1B1B" id="routeDev"></p>
+        <p style="font-size:14px" data-s="routeNote"></p>
+      </div>
+    </div>
+    <div class="footer">
+      <button class="btn pri" id="btnSetPin" data-s="setPin" hidden></button>
+      <button class="link" id="btnCancelPin" data-s="cancel" hidden></button>
+      <button class="btn pri" id="btnShape" data-s="chooseShape"></button>
+      <button class="btn pri" id="btnDrawDone" data-s="drawDone" hidden></button>
+      <button class="btn pri" id="btnMake" data-s="makeRoute" hidden></button>
+      <button class="link" id="btnChange" data-s="changeDist" hidden></button>
+    </div>
+  </section>
+  <div class="sr" id="live" role="status" aria-live="polite"></div>
+</div>
+
+<!-- Pure logic. No DOM access here, so tests/logic.test.js can load this block in node. -->
+<script id="ris-logic">
+var RIS = (function () {
+  'use strict';
+  var EARTH_RADIUS_M = 6371008.8;
+  var NUDGE_M = 50;
+  var SEARCH_MIN_GAP_MS = 1100; // Nominatim policy: at most one request per second.
+
+  // All user-visible text lives here, keyed by id. Sentences are never concatenated;
+  // values go in through named placeholders. A Dutch set can be added next to this one.
+  var STR = {
+    appName: 'RunInShape', back: 'Back', stepOf: 'Step {step} of {total}',
+    startH: 'Where do you start?', startPitch: 'Choose a shape and a distance. We plan a loop that starts and ends here.',
+    useLocation: 'Use my location', gpsNA: 'Unavailable', gpsLoading: 'Finding your location…',
+    gpsDenied: 'Location is off. Search for an address or drop a pin on the map.',
+    searchLabel: 'Search for an address or place', searchBtn: 'Search',
+    addrNotFound: "We can't find this address. Check the spelling or drop a pin on the map.",
+    queryShort: 'Type at least 2 characters to search.', queryLong: 'Use up to 200 characters.',
+    offline: "You're offline. Check your connection and try again.",
+    serviceErr: "Sorry, we can't search right now. Try again in a minute, or drop a pin on the map.",
+    dropPin: 'Drop a pin on the map', pinH: 'Drop a pin', pinHelp: 'Move the map until the cross sits on your start.',
+    setPin: 'Set pin here', cancel: 'Cancel', nudgeStep: '50 m',
+    nudgeN: 'Move pin 50 m north', nudgeS: 'Move pin 50 m south', nudgeW: 'Move pin 50 m west', nudgeE: 'Move pin 50 m east',
+    yourStart: 'Your start', movePin: 'Move pin', otherStart: 'Choose another start',
+    chooseShape: 'Choose your shape', nextH: 'How far do you want to run?',
+    shapeLabel: 'Shape', shapeHelp: 'The dot marks your start and finish.', shSquare: 'Square', sh27: '27', shHeart: 'Heart', shStar: 'Star',
+    selected: 'Selected', routeShape: 'Shape: {name}', shCustom: 'Custom',
+    drawH: 'Draw your shape', drawHelp: 'Tap the map to add corners, or move the map and use the button. We close the outline for you and place it so your start is on it.',
+    drawCount: '{n} of {max} points', undo: 'Undo', clear: 'Clear', addAtCross: 'Add point at the cross', drawDone: 'Use this shape', editDrawing: 'Edit drawing',
+    drawFew: 'Add at least 3 points.', drawMany: 'You can use up to {max} points.', drawFlat: 'Make the shape wider. Points in a line are not a shape.',
+    liveAdded: 'Point {n} added.', liveUndo: 'Last point removed.', liveCleared: 'Drawing cleared.', liveDrawMode: 'Draw mode. Tap the map to add corners.',
+    distLabel: 'Distance in km', distHelp: 'Between 2 and 30 km.', distLess: 'Half a kilometre less', distMore: 'Half a kilometre more',
+    distInvalid: 'Enter a distance between 2 and 30 km.', makeRoute: 'Make route', planning: 'Planning your route…',
+    routeH: 'Your route', routeActual: 'Route distance', routeTarget: 'You asked for {km}.',
+    routeNote: 'The solid line follows real paths. The dotted line is the ideal shape.', changeDist: 'Change distance',
+    noRoute: "We can't find a walking route here. Try another start or distance.",
+    routeErr: "Sorry, we can't plan a route right now. Try again in a minute.",
+    liveRoute: 'Route ready: {km}.', improving: 'Improving distance… {n} of {max}',
+    devWithin: 'Within {pct}% of your target.', devOff: '{pct}% from your target. This is the closest we found here.',
+    liveStartSet: 'Start set: {label}.', livePinMode: 'Pin mode. Move the map until the cross sits on your start.',
+    liveResults: '{count} results.', liveSearching: 'Searching…'
+  };
+
+  function fill(str, vars) {
+    return String(str).replace(/\{(\w+)\}/g, function (m, name) {
+      return vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
+    });
+  }
+  function t(id, vars) { return fill(STR[id] === undefined ? id : STR[id], vars); }
+
+  function isValidLatLon(lat, lon) {
+    return typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon) &&
+      lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+  }
+  function rad(d) { return d * Math.PI / 180; }
+  function haversineM(a, b) {
+    var dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  // Move a point by metres north and east (small distances only).
+  function nudgeLatLon(lat, lon, northM, eastM) {
+    var dLat = (northM / EARTH_RADIUS_M) * 180 / Math.PI;
+    var dLon = (eastM / (EARTH_RADIUS_M * Math.cos(rad(lat)))) * 180 / Math.PI;
+    return { lat: lat + dLat, lon: lon + dLon };
+  }
+  function formatCoords(lat, lon) { return lat.toFixed(5) + ', ' + lon.toFixed(5); }
+
+  // Accepts "52.0907, 5.1214" style input so a typed coordinate pair works without any service.
+  function parseCoords(text) {
+    var m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(String(text == null ? '' : text));
+    if (!m) return null;
+    var lat = parseFloat(m[1]), lon = parseFloat(m[2]);
+    return isValidLatLon(lat, lon) ? { lat: lat, lon: lon } : null;
+  }
+
+  function validateQuery(q) {
+    var s = String(q == null ? '' : q).replace(/\s+/g, ' ').trim();
+    if (s.length < 2) return { ok: false, reason: 'short', value: s };
+    if (s.length > 200) return { ok: false, reason: 'long', value: s };
+    return { ok: true, value: s };
+  }
+
+  function shortLabel(item) {
+    var a = (item && item.address) || {};
+    var street = a.road || a.pedestrian || a.footway || a.path || a.neighbourhood;
+    var place = a.city || a.town || a.village || a.municipality || a.suburb;
+    if (street) {
+      var first = a.house_number ? street + ' ' + a.house_number : street;
+      return place ? first + ', ' + place : first;
+    }
+    var parts = String((item && item.display_name) || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    return parts.slice(0, 2).join(', ');
+  }
+  function parseSearchResults(json, max) {
+    if (!Array.isArray(json)) return [];
+    var out = [];
+    for (var i = 0; i < json.length; i++) {
+      var it = json[i] || {};
+      var lat = parseFloat(it.lat), lon = parseFloat(it.lon);
+      if (!isValidLatLon(lat, lon)) continue;
+      var label = shortLabel(it) || formatCoords(lat, lon);
+      out.push({ lat: lat, lon: lon, label: label, full: String(it.display_name || label) });
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+  // How long to wait before the next request so that calls stay at least gapMs apart.
+  function nextDelay(lastAt, nowAt, gapMs) { return Math.max(0, lastAt + gapMs - nowAt); }
+
+  // ---- distance
+  var MIN_KM = 2, MAX_KM = 30, STEP_KM = 0.5;
+  function parseDistanceKm(text) {
+    var s = String(text == null ? '' : text).trim().replace(',', '.');
+    if (!/^\d+(\.\d+)?$/.test(s)) return { ok: false, reason: 'invalid' };
+    var v = parseFloat(s);
+    if (v < MIN_KM || v > MAX_KM) return { ok: false, reason: 'range' };
+    return { ok: true, km: v };
+  }
+  function stepKm(km, dir) {
+    var v = Math.round((km + dir * STEP_KM) / STEP_KM) * STEP_KM;
+    return Math.min(MAX_KM, Math.max(MIN_KM, v));
+  }
+  function formatKm(m) { return (m / 1000).toFixed(1) + '\u00A0km'; }
+
+  // ---- shape outline in metres (x east, y north). The first point is the start and lies on the outline.
+  function ringLengthM(pts) {
+    var len = 0;
+    for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; len += Math.hypot(b.x - a.x, b.y - a.y); }
+    return len;
+  }
+  // n equal steps along the closed ring, beginning at pts[0]. Returns n + 1 points; the last equals the first (loop closure).
+  function resampleRing(pts, n) {
+    var total = ringLengthM(pts), out = [], seg = 0, segStart = 0;
+    for (var k = 0; k <= n; k++) {
+      if (k === n) { out.push({ x: pts[0].x, y: pts[0].y }); break; }
+      var d = (total * k) / n;
+      for (;;) {
+        var a = pts[seg % pts.length], b = pts[(seg + 1) % pts.length], l = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d <= segStart + l + 1e-9 || seg >= pts.length - 1) {
+          var f = l === 0 ? 0 : Math.min(1, Math.max(0, (d - segStart) / l));
+          out.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }); break;
+        }
+        segStart += l; seg++;
+      }
+    }
+    return out;
+  }
+  function outlineToLatLon(origin, pts) {
+    return pts.map(function (p) { return nudgeLatLon(origin.lat, origin.lon, p.y, p.x); });
+  }
+  function polylineLengthM(ll) {
+    var s = 0; for (var i = 1; i < ll.length; i++) s += haversineM(ll[i - 1], ll[i]); return s;
+  }
+
+  // ---- predefined shapes. Each ring is a closed outline in arbitrary units (x east, y north); ring[0] is the start/finish and
+  // lies on the outline. "corners" shapes are routed through every corner (plus extra points on long edges); smooth shapes
+  // are routed through n equally spaced points.
+  function shift(ring) { var o = ring[0]; return ring.map(function (p) { return { x: p.x - o.x, y: p.y - o.y }; }); }
+  function pts(arr) { return arr.map(function (a) { return { x: a[0], y: a[1] }; }); }
+  var heart = [];
+  for (var hi = 0; hi < 72; hi++) {
+    var ht = Math.PI + (hi / 72) * 2 * Math.PI; // starts at the bottom tip
+    heart.push({ x: 16 * Math.pow(Math.sin(ht), 3), y: 13 * Math.cos(ht) - 5 * Math.cos(2 * ht) - 2 * Math.cos(3 * ht) - Math.cos(4 * ht) });
+  }
+  var star = [];
+  for (var si = 0; si < 10; si++) { // starts at the bottom-left tip, counter-clockwise
+    var sa = (234 + si * 36) * Math.PI / 180, sr = si % 2 ? 0.5 : 1;
+    star.push({ x: sr * Math.cos(sa), y: sr * Math.sin(sa) });
+  }
+  // "27": block digits, 6 wide, 10 high, strokes 2 thick. Walk round the outline of the 2, cross the 2-unit gap, walk round the
+  // 7, and come back across the gap. The gap (2 units) is travelled twice; everything else once.
+  var TWO_SEVEN = [[6, 9], [6, 10], [0, 10], [0, 8], [4, 8], [4, 6], [0, 6], [0, 0], [6, 0], [6, 2], [2, 2], [2, 4], [6, 4],
+    [6, 9], [8, 9], [8, 10], [14, 10], [14, 0], [12, 0], [12, 8], [8, 8], [8, 9]];
+  var SHAPES = {
+    square: { key: 'shSquare', corners: true, n: 16, ring: shift(pts([[0.5, 0], [1, 0], [1, 1], [0, 1], [0, 0]])) },
+    s27: { key: 'sh27', corners: true, n: 30, ring: shift(pts(TWO_SEVEN)) },
+    heart: { key: 'shHeart', corners: false, n: 28, ring: shift(heart) },
+    star: { key: 'shStar', corners: true, n: 20, ring: shift(star) }
+  };
+  var SHAPE_IDS = ['square', 's27', 'heart', 'star'];
+  function shapeById(id) { return SHAPES[id] || SHAPES.square; }
+  // Every ring vertex, plus extra points so no gap is much longer than ring length / n. Ends on the start (closed).
+  function cornerWaypoints(ring, n) {
+    var spacing = ringLengthM(ring) / n, out = [];
+    for (var i = 0; i < ring.length; i++) {
+      var a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(1, Math.round(len / spacing));
+      for (var q = 0; q < k; q++) out.push({ x: a.x + (b.x - a.x) * q / k, y: a.y + (b.y - a.y) * q / k });
+    }
+    out.push({ x: ring[0].x, y: ring[0].y });
+    return out;
+  }
+  // Routed paths are longer than the straight outline, so the first guess is smaller than the target.
+  var DETOUR_GUESS = 0.7; // measured on real streets after spur clean-up: the final scale is about 0.65 to 0.75
+  function buildPlan(start, shapeId, targetM, scale, customRing) {
+    var sh = shapeId === 'custom' && customRing ? { corners: true, n: CUSTOM_N, ring: customRing } : shapeById(shapeId), f = (targetM * scale) / ringLengthM(sh.ring);
+    var ring = sh.ring.map(function (p) { return { x: p.x * f, y: p.y * f }; });
+    var wp = sh.corners ? cornerWaypoints(ring, sh.n) : resampleRing(ring, sh.n);
+    return { ideal: outlineToLatLon(start, ring.concat([ring[0]])), waypoints: outlineToLatLon(start, wp), unitM: f,
+      sharp: outlineToLatLon(start, sharpVertices(ring, SHARP_TURN_DEG)), keepM: ringLengthM(ring) / sh.n * 0.5 };
+  }
+
+  // ---- route clean-up. The router must pass through every waypoint, and a waypoint that snaps onto a dead-end side street makes
+  // it drive in and back out again (a "spur"). Measured on real streets: 10 to 30% of a route was spurs, so the shape had to be
+  // drawn much smaller to reach the target distance and came out jagged. A spur is kept only where the shape really has a sharp
+  // tip (a star point): there the out-and-back is the shape itself.
+  var SHARP_TURN_DEG = 125;
+  function sharpVertices(ring, minTurnDeg) {
+    var out = [], n = ring.length;
+    for (var i = 0; i < n; i++) {
+      var a = ring[(i + n - 1) % n], b = ring[i], c = ring[(i + 1) % n];
+      var cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
+      if (Math.abs(Math.atan2(cross, dot)) * 180 / Math.PI >= minTurnDeg) out.push(b);
+    }
+    return out;
+  }
+  function llKey(p) { return p.lat.toFixed(6) + ',' + p.lon.toFixed(6); }
+  // line: [{lat,lon}] as returned by the router (a spur retraces exactly the same points). keepPts: places where a turn-around is wanted,
+  // keepM: how close to one a turn-around must be to stay. Returns the line without the other out-and-back tails.
+  function removeSpurs(line, keepPts, keepM) {
+    var pts = line.slice(), again = true;
+    keepPts = keepPts || [];
+    while (again) {
+      again = false;
+      var cum = [0], i;
+      for (i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversineM(pts[i - 1], pts[i]));
+      for (i = 1; i < pts.length - 1; i++) {
+        if (llKey(pts[i - 1]) !== llKey(pts[i + 1])) continue; // not a U-turn
+        var k = 1; while (i - 1 - k >= 0 && i + 1 + k < pts.length && llKey(pts[i - 1 - k]) === llKey(pts[i + 1 + k])) k++;
+        var tip = pts[i];
+        if (keepPts.some(function (s) { return haversineM(s, tip) <= keepM; })) continue; // a real tip of the shape
+        pts = pts.slice(0, i - k + 1).concat(pts.slice(i + k + 1)); again = true; break;
+      }
+    }
+    return pts;
+  }
+  // Route as the router returned it -> the route we draw, with its real distance (measured along the cleaned line).
+  function cleanRoute(route, plan) {
+    var line = removeSpurs(route.line, plan.sharp, plan.keepM);
+    return { distanceM: line.length === route.line.length ? route.distanceM : polylineLengthM(line), line: line };
+  }
+
+  // ---- custom shape (M5): the user taps corners on the map; we close the outline and put it through the start
+  var MAX_DRAW_POINTS = 20, MIN_DRAW_POINTS = 3, CUSTOM_N = 24;
+  function toXY(origin, p) {
+    return { x: (p.lon - origin.lon) * Math.PI / 180 * EARTH_RADIUS_M * Math.cos(rad(origin.lat)), y: (p.lat - origin.lat) * Math.PI / 180 * EARTH_RADIUS_M };
+  }
+  function dedupeRing(ring, minD) {
+    var out = [];
+    ring.forEach(function (p) { if (!out.length || Math.hypot(p.x - out[out.length - 1].x, p.y - out[out.length - 1].y) >= minD) out.push(p); });
+    while (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) < minD) out.pop();
+    return out;
+  }
+  function validateDrawing(points) {
+    if (!Array.isArray(points) || points.length < MIN_DRAW_POINTS) return { ok: false, reason: 'few' };
+    if (points.length > MAX_DRAW_POINTS) return { ok: false, reason: 'many' };
+    for (var i = 0; i < points.length; i++) if (!points[i] || !isValidLatLon(points[i].lat, points[i].lon)) return { ok: false, reason: 'flat' };
+    var xy = dedupeRing(points.map(function (p) { return toXY(points[0], p); }), 1);
+    if (xy.length < MIN_DRAW_POINTS) return { ok: false, reason: 'flat' };
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    xy.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    var w = x1 - x0, hh = y1 - y0;
+    if (Math.max(w, hh) < 30 || Math.min(w, hh) < 0.05 * Math.max(w, hh)) return { ok: false, reason: 'flat' };
+    return { ok: true };
+  }
+  // Nearest point on the closed outline to p: { i: edge index, t: 0..1 along that edge, x, y, d }.
+  function nearestOnRing(ring, p) {
+    var best = null;
+    for (var i = 0; i < ring.length; i++) {
+      var a = ring[i], b = ring[(i + 1) % ring.length], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      var t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      var x = a.x + dx * t, y = a.y + dy * t, d = Math.hypot(p.x - x, p.y - y);
+      if (!best || d < best.d) best = { i: i, t: t, x: x, y: y, d: d };
+    }
+    return best;
+  }
+  // Ring in metres, starting at the outline point nearest to start, shifted so that point is (0,0). Same orientation as drawn.
+  function drawingToRing(points, start) {
+    var origin = points[0], ring = dedupeRing(points.map(function (p) { return toXY(origin, p); }), 1);
+    var n = toXY(origin, start), near = nearestOnRing(ring, n), eps = 1e-6, out = [], k;
+    if (near.t < eps) { for (k = 0; k < ring.length; k++) out.push(ring[(near.i + k) % ring.length]); }
+    else if (near.t > 1 - eps) { for (k = 0; k < ring.length; k++) out.push(ring[(near.i + 1 + k) % ring.length]); }
+    else { out.push({ x: near.x, y: near.y }); for (k = 1; k <= ring.length; k++) out.push(ring[(near.i + k) % ring.length]); }
+    return shift(out);
+  }
+
+  // ---- distance accuracy (M3): rescale the shape until the routed distance is close to the target
+  var TOLERANCE = 0.05, MAX_TRIES = 6, SCALE_MIN = 0.2, SCALE_MAX = 1.6;
+  function deviation(actualM, targetM) { return (actualM - targetM) / targetM; }
+  function withinTolerance(actualM, targetM, tol) { return Math.abs(deviation(actualM, targetM)) <= tol; }
+  // Routed length grows about in step with the scale, so correct by the ratio. Damped, so one bad answer cannot throw it far.
+  function nextScale(scale, targetM, actualM) {
+    if (!(actualM > 0) || !(targetM > 0)) return scale;
+    var ratio = Math.min(2, Math.max(0.5, targetM / actualM));
+    return Math.min(SCALE_MAX, Math.max(SCALE_MIN, scale * ratio));
+  }
+  // Routed length is noisy (waypoints snap to different streets), so use every attempt so far: once one try is below and one above
+  // the target, interpolate between the two nearest; otherwise fall back to the ratio rule on the latest try.
+  function nextScaleFromHistory(hist, targetM) {
+    var last = hist[hist.length - 1], lo = null, hi = null;
+    hist.forEach(function (e) {
+      if (e.m < targetM && (!lo || e.m > lo.m)) lo = e;
+      if (e.m > targetM && (!hi || e.m < hi.m)) hi = e;
+    });
+    var s = lo && hi && hi.m !== lo.m ? lo.scale + (targetM - lo.m) * (hi.scale - lo.scale) / (hi.m - lo.m) : nextScale(last.scale, targetM, last.m);
+    s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, s));
+    var tried = hist.some(function (e) { return Math.abs(e.scale - s) < 0.003; });
+    if (tried && lo && hi) s = (lo.scale + hi.scale) / 2 + (hist.length % 2 ? 0.01 : -0.01); // same answer again: try near the middle instead
+    else if (tried) s = nextScale(last.scale, targetM, last.m) * (1 + 0.03 * (hist.length % 2 ? 1 : -1));
+    return Math.min(SCALE_MAX, Math.max(SCALE_MIN, s));
+  }
+  function closer(a, b, targetM) { return !b || Math.abs(a - targetM) < Math.abs(b - targetM); }
+
+  // ---- routing service (OSRM, foot profile). Coordinates only.
+  var ROUTE_BASE = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/';
+  var ROUTE_MIN_GAP_MS = 1100; // service policy: one request per second at most
+  function routeUrl(waypoints) {
+    var c = waypoints.map(function (p) { return p.lon.toFixed(6) + ',' + p.lat.toFixed(6); }).join(';');
+    return ROUTE_BASE + c + '?overview=full&geometries=geojson&steps=false';
+  }
+  function parseRoute(json) {
+    if (!json || json.code !== 'Ok' || !Array.isArray(json.routes) || !json.routes.length) return null;
+    var r = json.routes[0], coords = r.geometry && r.geometry.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2 || typeof r.distance !== 'number' || !isFinite(r.distance)) return null;
+    var line = [];
+    for (var i = 0; i < coords.length; i++) {
+      var lon = coords[i][0], lat = coords[i][1];
+      if (!isValidLatLon(lat, lon)) return null;
+      line.push({ lat: lat, lon: lon });
+    }
+    return { distanceM: r.distance, line: line };
+  }
+
+  return { TOLERANCE: TOLERANCE, MAX_TRIES: MAX_TRIES, deviation: deviation, withinTolerance: withinTolerance, nextScale: nextScale, nextScaleFromHistory: nextScaleFromHistory, closer: closer,
+    MAX_DRAW_POINTS: MAX_DRAW_POINTS, validateDrawing: validateDrawing, drawingToRing: drawingToRing, nearestOnRing: nearestOnRing, toXY: toXY, ringShift: shift,
+    MIN_KM: MIN_KM, MAX_KM: MAX_KM, STEP_KM: STEP_KM, DETOUR_GUESS: DETOUR_GUESS, SHAPES: SHAPES, SHAPE_IDS: SHAPE_IDS, shapeById: shapeById, cornerWaypoints: cornerWaypoints, buildPlan: buildPlan, ROUTE_MIN_GAP_MS: ROUTE_MIN_GAP_MS,
+    parseDistanceKm: parseDistanceKm, stepKm: stepKm, formatKm: formatKm, ringLengthM: ringLengthM,
+    resampleRing: resampleRing, outlineToLatLon: outlineToLatLon, polylineLengthM: polylineLengthM,
+    routeUrl: routeUrl, parseRoute: parseRoute, sharpVertices: sharpVertices, removeSpurs: removeSpurs, cleanRoute: cleanRoute,
+    STR: STR, t: t, fill: fill, NUDGE_M: NUDGE_M, SEARCH_MIN_GAP_MS: SEARCH_MIN_GAP_MS,
+    isValidLatLon: isValidLatLon, haversineM: haversineM, nudgeLatLon: nudgeLatLon, formatCoords: formatCoords,
+    parseCoords: parseCoords, validateQuery: validateQuery, shortLabel: shortLabel,
+    parseSearchResults: parseSearchResults, nextDelay: nextDelay };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var DEFAULT_VIEW = { lat: 52.1, lon: 5.3, zoom: 8 }; // neutral starting view; nothing is requested before a tap
+  var NOMINATIM = 'https://nominatim.openstreetmap.org/';
+  var $ = function (id) { return document.getElementById(id); };
+  var t = RIS.t;
+
+  // ---- static strings
+  document.querySelectorAll('[data-s]').forEach(function (el) { el.textContent = t(el.getAttribute('data-s')); });
+  $('nN').setAttribute('aria-label', t('nudgeN')); $('nS').setAttribute('aria-label', t('nudgeS'));
+  $('nW').setAttribute('aria-label', t('nudgeW')); $('nE').setAttribute('aria-label', t('nudgeE'));
+
+  // ---- state
+  var S = { mode: 'pick', gps: 'idle', msg: '', results: [], start: null, km: 10, distMsg: '', busy: false, route: null, tryN: 1, dev: 0, shape: 'square', draw: [], drawMsg: '', drawBackup: null, prevShape: 'square' };
+  var STORE_KEY = 'runinshape.custom.v1', drawLayer = null;
+  var lastCallAt = 0, lastRouteAt = 0, searchToken = 0, routeToken = 0, routeLayer = null;
+
+  // ---- map
+  var map = L.map('map', { zoomControl: true, attributionControl: true }).setView([DEFAULT_VIEW.lat, DEFAULT_VIEW.lon], DEFAULT_VIEW.zoom);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+  var marker = null;
+  function placeMarker() {
+    if (marker) { map.removeLayer(marker); marker = null; }
+    if (S.start) {
+      marker = L.marker([S.start.lat, S.start.lon], { keyboard: false, interactive: false,
+        icon: L.divIcon({ className: 'start-marker', html: '<i></i>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(map);
+    }
+  }
+  function say(text) { $('live').textContent = ''; setTimeout(function () { $('live').textContent = text; }, 30); }
+
+  // ---- render
+  function show(id, on) { $(id).hidden = !on; }
+  function render() {
+    var pick = S.mode === 'pick', pin = S.mode === 'pin', done = S.mode === 'done', next = S.mode === 'next', route = S.mode === 'route', draw = S.mode === 'draw';
+    show('panePick', pick); show('panePin', pin); show('paneDone', done); show('paneNext', next); show('paneRoute', route); show('paneDraw', draw); show('btnDrawDone', draw);
+    show('btnMake', next); show('btnChange', route);
+    show('cross', pin || draw);
+    show('btnSetPin', pin); show('btnCancelPin', pin); show('btnShape', done);
+    show('btnBack', next || route || draw);
+    $('stepText').textContent = t('stepOf', { step: route ? 3 : next || draw ? 2 : 1, total: 3 });
+    $('bar2').className = next || route || draw ? 'on' : ''; $('bar3').className = route ? 'on' : '';
+    $('btnMake').textContent = S.busy ? (S.tryN > 1 ? t('improving', { n: S.tryN, max: RIS.MAX_TRIES }) : t('planning')) : t('makeRoute'); $('btnMake').setAttribute('aria-disabled', S.busy ? 'true' : 'false');
+    if (document.activeElement !== $('dist')) $('dist').value = String(S.km);
+    show('distMsg', !!S.distMsg); $('distMsgText').textContent = S.distMsg ? t(S.distMsg) : '';
+    $('dist').className = 'inp' + (S.distMsg ? ' bad' : ''); $('dist').setAttribute('aria-invalid', S.distMsg ? 'true' : 'false');
+    document.querySelectorAll('.shp').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.id === S.shape)); });
+    show('editDraw', S.shape === 'custom');
+    $('drawCount').textContent = t('drawCount', { n: S.draw.length, max: RIS.MAX_DRAW_POINTS });
+    $('dUndo').setAttribute('aria-disabled', S.draw.length ? 'false' : 'true'); $('dClear').setAttribute('aria-disabled', S.draw.length ? 'false' : 'true');
+    $('dAdd').setAttribute('aria-disabled', S.draw.length >= RIS.MAX_DRAW_POINTS ? 'true' : 'false');
+    show('drawMsg', !!S.drawMsg); $('drawMsgText').textContent = S.drawMsg ? t(S.drawMsg, { max: RIS.MAX_DRAW_POINTS }) : '';
+    renderDrawLayer();
+    document.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(parseFloat(c.dataset.km) === S.km)); });
+    if (S.route) { $('routeKm').textContent = RIS.formatKm(S.route.distanceM); $('routeShape').textContent = t('routeShape', { name: t(S.routeShapeId === 'custom' ? 'shCustom' : RIS.shapeById(S.routeShapeId).key) });
+      $('routeTarget').textContent = t('routeTarget', { km: RIS.formatKm(S.km * 1000) });
+      var pct = Math.round(Math.abs(S.dev) * 1000) / 10; $('routeDev').textContent = RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.TOLERANCE) ? t('devWithin', { pct: RIS.TOLERANCE * 100 }) : t('devOff', { pct: pct }); }
+    var denied = S.gps === 'denied';
+    show('gpsTag', denied); show('gpsMsg', denied);
+    $('btnGps').setAttribute('aria-disabled', denied ? 'true' : 'false');
+    $('q').className = 'inp' + (S.msg ? ' bad' : '');
+    $('q').setAttribute('aria-invalid', S.msg ? 'true' : 'false');
+    show('searchMsg', !!S.msg); $('searchMsgText').textContent = S.msg ? t(S.msg) : '';
+    var ul = $('results'); ul.textContent = '';
+    S.results.forEach(function (r) {
+      var li = document.createElement('li'), b = document.createElement('button'), sp = document.createElement('span');
+      sp.textContent = r.label; b.title = r.full; b.type = 'button';
+      b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+      b.appendChild(sp); li.appendChild(b); ul.appendChild(li);
+      b.addEventListener('click', function () { setStart(r.lat, r.lon, r.label); });
+    });
+    show('results', S.results.length > 0);
+    if (S.start) { $('startLabel').textContent = S.start.label; $('startLabel').title = S.start.label; }
+    $('btnShape').setAttribute('aria-disabled', S.start ? 'false' : 'true');
+  }
+
+  // ---- network (only search text and coordinates leave the browser)
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function nominatim(kind, params) {
+    if (navigator.onLine === false) return Promise.reject(new Error('offline'));
+    var at = Math.max(Date.now(), lastCallAt + RIS.SEARCH_MIN_GAP_MS); lastCallAt = at;
+    return sleep(Math.max(0, at - Date.now())).then(function () {
+      var url = new URL(NOMINATIM + kind);
+      Object.keys(params).forEach(function (k) { url.searchParams.set(k, params[k]); });
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 8000);
+      return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      }).finally(function () { clearTimeout(timer); });
+    });
+  }
+  function networkMsg(err) {
+    console.error('[RunInShape] request failed:', err);
+    return navigator.onLine === false || (err && err.message === 'offline') ? 'offline' : 'serviceErr';
+  }
+
+  // ---- actions
+  function setStart(lat, lon, label) {
+    if (!RIS.isValidLatLon(lat, lon)) return;
+    routeToken++; S.busy = false; clearRoute();
+    S.start = { lat: lat, lon: lon, label: label || RIS.formatCoords(lat, lon) };
+    S.mode = 'done'; S.msg = ''; S.results = [];
+    placeMarker();
+    map.setView([lat, lon], Math.max(map.getZoom(), 16));
+    render(); say(t('liveStartSet', { label: S.start.label }));
+    if (!label) reverseLabel(lat, lon);
+  }
+  function reverseLabel(lat, lon) {
+    nominatim('reverse', { format: 'jsonv2', lat: lat, lon: lon, zoom: 18, addressdetails: 1 }).then(function (j) {
+      var label = RIS.shortLabel(j);
+      if (label && S.start && S.start.lat === lat && S.start.lon === lon) { S.start.label = label; render(); }
+    }).catch(function (e) { console.error('[RunInShape] reverse lookup failed:', e); }); // keep the coordinates line
+  }
+  function useLocation() {
+    if (S.gps === 'denied') return;
+    if (!('geolocation' in navigator)) { S.gps = 'denied'; render(); return; }
+    say(t('gpsLoading'));
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      S.gps = 'idle'; setStart(pos.coords.latitude, pos.coords.longitude, null);
+    }, function (err) {
+      console.error('[RunInShape] geolocation error:', err && err.code, err && err.message);
+      S.gps = 'denied'; render(); say(t('gpsDenied'));
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
+  function search(e) {
+    e.preventDefault();
+    var v = RIS.validateQuery($('q').value);
+    S.results = [];
+    if (!v.ok) { S.msg = v.reason === 'short' ? 'queryShort' : 'queryLong'; render(); return; }
+    var c = RIS.parseCoords(v.value);
+    if (c) { setStart(c.lat, c.lon, null); return; }
+    S.msg = ''; render(); say(t('liveSearching'));
+    var token = ++searchToken;
+    nominatim('search', { format: 'jsonv2', q: v.value, limit: 5, addressdetails: 1, 'accept-language': 'en' }).then(function (j) {
+      if (token !== searchToken) return;
+      S.results = RIS.parseSearchResults(j, 5);
+      S.msg = S.results.length ? '' : 'addrNotFound';
+      render(); say(S.results.length ? t('liveResults', { count: S.results.length }) : t('addrNotFound'));
+    }).catch(function (err) { if (token !== searchToken) return; S.msg = networkMsg(err); render(); say(t(S.msg)); });
+  }
+  function enterPinMode() {
+    S.mode = 'pin'; S.msg = ''; S.results = [];
+    if (S.start) map.setView([S.start.lat, S.start.lon], Math.max(map.getZoom(), 16)); else if (map.getZoom() < 16) map.setZoom(16);
+    render(); say(t('livePinMode'));
+  }
+  function nudge(dir) {
+    var c = map.getCenter(), n = dir === 'n' ? RIS.NUDGE_M : dir === 's' ? -RIS.NUDGE_M : 0, e = dir === 'e' ? RIS.NUDGE_M : dir === 'w' ? -RIS.NUDGE_M : 0;
+    var p = RIS.nudgeLatLon(c.lat, c.lng, n, e);
+    map.setView([p.lat, p.lon], map.getZoom(), { animate: false });
+  }
+
+  // ---- distance + route
+  [5, 10, 15, 21].forEach(function (km) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.km = km; b.textContent = km + '\u00A0km';
+    b.addEventListener('click', function () { S.km = km; S.distMsg = ''; $('dist').value = String(km); render(); });
+    $('chips').appendChild(b);
+  });
+  function shapePreview(ring) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    ring.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    var w = x1 - x0, hgt = y1 - y0, pad = Math.max(w, hgt) * 0.1, k = Math.max(w, hgt);
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', [x0 - pad - (k - w) / 2, 0, k + 2 * pad, k + 2 * pad].join(' '));
+    var offY = (k - hgt) / 2;
+    var pts = ring.concat([ring[0]]).map(function (p) { return (p.x).toFixed(2) + ',' + (y1 - p.y + pad + offY).toFixed(2); }).join(' ');
+    var pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#1B1B1B');
+    pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+    var dot = document.createElementNS(NS, 'circle'); dot.setAttribute('cx', ring[0].x.toFixed(2)); dot.setAttribute('cy', (y1 - ring[0].y + pad + offY).toFixed(2));
+    dot.setAttribute('r', (k * 0.07).toFixed(2)); dot.setAttribute('fill', '#C8400B'); dot.setAttribute('stroke', '#fff'); dot.setAttribute('stroke-width', (k * 0.03).toFixed(2));
+    svg.setAttribute('aria-hidden', 'true'); svg.appendChild(pl); svg.appendChild(dot); return svg;
+  }
+  RIS.SHAPE_IDS.forEach(function (id) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'shp'; b.dataset.id = id; b.setAttribute('aria-pressed', 'false');
+    var chk = document.createElement('span'); chk.className = 'chk'; chk.setAttribute('aria-hidden', 'true');
+    chk.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+    var nm = document.createElement('span'); nm.textContent = t(RIS.shapeById(id).key);
+    b.appendChild(chk); b.appendChild(shapePreview(RIS.shapeById(id).ring)); b.appendChild(nm);
+    b.addEventListener('click', function () { S.shape = id; render(); });
+    $('shapes').appendChild(b);
+  });
+  // ---- custom shape: card, draw mode, saved in this browser only
+  var customCard = document.createElement('button'), pencil = '<svg viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/></svg>';
+  customCard.type = 'button'; customCard.className = 'shp'; customCard.dataset.id = 'custom'; customCard.setAttribute('aria-pressed', 'false');
+  customCard.innerHTML = '<span class="chk" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="pv">' + pencil + '</span><span></span>';
+  customCard.lastChild.textContent = t('shCustom'); $('shapes').appendChild(customCard);
+  function refreshCustomCard() {
+    var pv = customCard.querySelector('.pv'); pv.textContent = '';
+    if (RIS.validateDrawing(S.draw).ok) pv.appendChild(shapePreview(RIS.drawingToRing(S.draw, S.draw[0])));
+    else pv.innerHTML = pencil;
+  }
+  function loadDraw() {
+    try {
+      var j = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (j && Array.isArray(j.pts)) { var pts = j.pts.map(function (a) { return { lat: Number(a[0]), lon: Number(a[1]) }; }); if (RIS.validateDrawing(pts).ok) return pts; }
+    } catch (e) { console.error('[RunInShape] could not read the saved shape:', e); }
+    return [];
+  }
+  function saveDraw() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ pts: S.draw.map(function (p) { return [Number(p.lat.toFixed(6)), Number(p.lon.toFixed(6))]; }) })); }
+    catch (e) { console.error('[RunInShape] could not save the shape:', e); }
+  }
+  function renderDrawLayer() {
+    if (drawLayer) { map.removeLayer(drawLayer); drawLayer = null; }
+    if (S.mode !== 'draw' || !S.draw.length) return;
+    var ll = S.draw.map(function (p) { return [p.lat, p.lon]; }), parts = [];
+    var style = { color: '#C8400B', weight: 3, dashArray: '6 6', interactive: false };
+    parts.push(ll.length >= 3 ? L.polygon(ll, Object.assign({ fillColor: '#C8400B', fillOpacity: 0.08 }, style)) : L.polyline(ll, style));
+    ll.forEach(function (q, i) { parts.push(L.circleMarker(q, { radius: i === 0 ? 9 : 7, color: '#fff', weight: 2, fillColor: i === 0 ? '#1B1B1B' : '#C8400B', fillOpacity: 1, interactive: false })); });
+    drawLayer = L.layerGroup(parts).addTo(map);
+  }
+  function enterDraw() {
+    S.prevShape = S.shape; S.drawBackup = S.draw.slice(); S.drawMsg = ''; S.mode = 'draw';
+    if (S.start) map.setView([S.start.lat, S.start.lon], Math.max(Math.min(map.getZoom(), 15), 13));
+    render(); say(t('liveDrawMode'));
+  }
+  function addPoint(ll) {
+    S.drawMsg = '';
+    if (S.draw.length >= RIS.MAX_DRAW_POINTS) { S.drawMsg = 'drawMany'; render(); return; }
+    var q = { lat: ll.lat, lon: ll.lng !== undefined ? ll.lng : ll.lon }, last = S.draw[S.draw.length - 1];
+    if (last && RIS.haversineM(last, q) < 5) return; // a double tap is one point
+    S.draw.push(q); render(); say(t('liveAdded', { n: S.draw.length }));
+  }
+  map.on('click', function (e) { if (S.mode === 'draw') addPoint(e.latlng); });
+  $('dAdd').addEventListener('click', function () { if (S.mode === 'draw') addPoint(map.getCenter()); });
+  $('dUndo').addEventListener('click', function () { if (S.draw.length) { S.draw.pop(); S.drawMsg = ''; render(); say(t('liveUndo')); } });
+  $('dClear').addEventListener('click', function () { if (S.draw.length) { S.draw = []; S.drawMsg = ''; render(); say(t('liveCleared')); } });
+  $('btnDrawDone').addEventListener('click', function () {
+    var v = RIS.validateDrawing(S.draw);
+    if (!v.ok) { S.drawMsg = v.reason === 'few' ? 'drawFew' : v.reason === 'many' ? 'drawMany' : 'drawFlat'; render(); return; }
+    S.shape = 'custom'; S.drawMsg = ''; S.mode = 'next'; saveDraw(); refreshCustomCard(); render();
+  });
+  customCard.addEventListener('click', function () { if (RIS.validateDrawing(S.draw).ok) { S.shape = 'custom'; render(); } else enterDraw(); });
+  $('editDraw').addEventListener('click', enterDraw);
+  S.draw = loadDraw(); refreshCustomCard();
+  $('dLess').setAttribute('aria-label', t('distLess')); $('dMore').setAttribute('aria-label', t('distMore'));
+  function readDist() {
+    var d = RIS.parseDistanceKm($('dist').value);
+    if (!d.ok) { S.distMsg = 'distInvalid'; render(); return null; }
+    S.km = d.km; S.distMsg = ''; return d.km;
+  }
+  function stepDist(dir) { var d = RIS.parseDistanceKm($('dist').value); S.km = RIS.stepKm(d.ok ? d.km : S.km, dir); S.distMsg = ''; $('dist').value = String(S.km); render(); }
+  function drawRoute(plan, line) {
+    if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+    var ll = function (a) { return a.map(function (p) { return [p.lat, p.lon]; }); };
+    routeLayer = L.layerGroup([
+      L.polyline(ll(line), { color: '#fff', weight: 9, opacity: .9, interactive: false }),
+      L.polyline(ll(line), { color: '#C8400B', weight: 5, opacity: 1, interactive: false }),
+      L.polyline(ll(plan.ideal), { color: '#1B1B1B', weight: 2.5, opacity: .85, dashArray: '1 7', lineCap: 'round', interactive: false })
+    ]).addTo(map);
+    map.fitBounds(L.polyline(ll(line.concat(plan.ideal))).getBounds(), { padding: [30, 30] });
+  }
+  function requestRoute(waypoints) {
+    var at = Math.max(Date.now(), lastRouteAt + RIS.ROUTE_MIN_GAP_MS); lastRouteAt = at;
+    return sleep(Math.max(0, at - Date.now())).then(function () {
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 20000);
+      return fetch(RIS.routeUrl(waypoints), { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .finally(function () { clearTimeout(timer); });
+    }).then(RIS.parseRoute);
+  }
+  function makeRoute() {
+    if (S.busy || !S.start) return;
+    var km = readDist(); if (km === null) return;
+    if (navigator.onLine === false) { S.distMsg = 'offline'; render(); return; }
+    var target = km * 1000, token = ++routeToken, best = null, scale = RIS.DETOUR_GUESS, hist = [];
+    S.busy = true; S.distMsg = ''; S.tryN = 1; render(); say(t('planning'));
+    function finish() {
+      S.busy = false;
+      if (!best) { S.distMsg = 'noRoute'; render(); say(t('noRoute')); return; }
+      S.routeShapeId = S.shape; S.route = best.route; S.dev = RIS.deviation(best.route.distanceM, target); S.mode = 'route';
+      drawRoute(best.plan, best.route.line); render(); say(t('liveRoute', { km: RIS.formatKm(best.route.distanceM) }));
+    }
+    function attempt() {
+      var plan = RIS.buildPlan(S.start, S.shape, target, scale, S.shape === 'custom' ? RIS.drawingToRing(S.draw, S.start) : null);
+      return requestRoute(plan.waypoints).then(function (r) {
+        if (token !== routeToken) return;
+        if (!r) { finish(); return; } // unusable answer: keep the closest route so far, if any
+        r = RIS.cleanRoute(r, plan); // drop accidental out-and-back detours, measure what is really drawn
+        if (RIS.closer(r.distanceM, best && best.route.distanceM, target)) best = { route: r, plan: plan };
+        if (RIS.withinTolerance(r.distanceM, target, RIS.TOLERANCE) || S.tryN >= RIS.MAX_TRIES) { finish(); return; }
+        hist.push({ scale: scale, m: r.distanceM }); scale = RIS.nextScaleFromHistory(hist, target); S.tryN++; render(); say(t('improving', { n: S.tryN, max: RIS.MAX_TRIES }));
+        return attempt();
+      });
+    }
+    attempt().catch(function (err) {
+      if (token !== routeToken) return;
+      console.error('[RunInShape] route request failed:', err);
+      if (best) { finish(); return; } // keep the closest route found so far
+      S.busy = false; S.distMsg = navigator.onLine === false ? 'offline' : 'routeErr'; render(); say(t(S.distMsg));
+    });
+  }
+  function clearRoute() { if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; } S.route = null; }
+  $('dLess').addEventListener('click', function () { stepDist(-1); });
+  $('dMore').addEventListener('click', function () { stepDist(1); });
+  $('dist').addEventListener('input', function () { if (S.distMsg) { S.distMsg = ''; render(); } });
+  $('dist').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); makeRoute(); } });
+  $('btnMake').addEventListener('click', makeRoute);
+  $('btnChange').addEventListener('click', function () { S.mode = 'next'; render(); });
+
+  $('btnGps').addEventListener('click', useLocation);
+  $('searchForm').addEventListener('submit', search);
+  $('q').addEventListener('input', function () { if (S.msg) { S.msg = ''; render(); } });
+  $('btnPin').addEventListener('click', enterPinMode);
+  $('btnMovePin').addEventListener('click', enterPinMode);
+  document.querySelectorAll('[data-nudge]').forEach(function (b) { b.addEventListener('click', function () { nudge(b.getAttribute('data-nudge')); }); });
+  $('btnSetPin').addEventListener('click', function () { var c = map.getCenter(); setStart(c.lat, c.lng, null); });
+  $('btnCancelPin').addEventListener('click', function () { S.mode = S.start ? 'done' : 'pick'; render(); });
+  $('btnOther').addEventListener('click', function () { clearRoute(); S.start = null; S.mode = 'pick'; placeMarker(); $('q').value = ''; render(); });
+  $('btnShape').addEventListener('click', function () { if (S.start) { S.mode = 'next'; render(); } });
+  $('btnBack').addEventListener('click', function () { if (S.mode === 'draw') { S.draw = S.drawBackup || []; S.shape = S.prevShape; S.drawMsg = ''; S.mode = 'next'; }
+    else if (S.mode === 'route') { S.mode = 'next'; } else { routeToken++; S.busy = false; S.mode = 'done'; clearRoute(); } render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

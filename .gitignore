@@ -1,0 +1,11 @@
+# Local-only project notes (contain internal company documents)
+CLAUDE.md
+ontwerpbrief.md
+
+# Local tooling and scratch
+.claude/settings.local.json
+.claude/viz/
+*.zip
+node_modules/
+.env*
+*.log

@@ -1,0 +1,53 @@
+# RunInShape
+
+A running-route generator. Pick a start point, a distance and a shape; the app proposes a loop that, drawn on a map, looks like that shape. Every route starts and finishes at the same place.
+
+A personal tool: one `index.html`, plain JavaScript and CSS, no npm, no build step.
+
+## Use it
+
+Open `index.html` in a browser (double-click), or serve the folder locally:
+
+```powershell
+node .claude/serve.js
+```
+
+then open <http://localhost:8780>. Opening the file by double-click sends no referrer to the map and routing services; if a service ever rejects the calls, use the local server.
+
+1. Set the start: type an address, use your location, or drop a pin on the map.
+2. Choose a shape (square, "27", heart, star, or your own drawing) and a distance (2 to 30 km).
+3. Make the route. The solid line follows real paths, the dotted line is the ideal shape, and the real distance is shown.
+
+## Tests
+
+The shape, waypoint, loop-closure, distance and route clean-up logic is plain functions in one `<script id="ris-logic">` block, tested with a plain node script (no packages):
+
+```powershell
+node tests/logic.test.js
+```
+
+## External services
+
+Only coordinates and address text are sent. No keys are used.
+
+| Service | Used for |
+|---|---|
+| [OpenStreetMap tiles](https://www.openstreetmap.org/copyright) and [Leaflet 1.9.4](https://leafletjs.com) (pinned, integrity-checked, from unpkg) | The map |
+| [Nominatim](https://nominatim.openstreetmap.org) | Address search (at most one request per second) |
+| `routing.openstreetmap.de` (OSRM, foot profile) | Walking routes (at most one request per second) |
+
+Saved settings and the custom drawing stay in the browser (`localStorage`).
+
+## Known limits
+
+Routes are shortest paths through waypoints on a real street network, so shapes with thin parts (a star's points) come out rough, especially under about 5 km or in areas with few suitable streets. The router has no notion of shape. See `docs/ROUTING_SPIKE.md` for the routing-service research and `docs/PRD.md` for the product brief.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `index.html` | The whole app |
+| `tests/logic.test.js` | Logic tests |
+| `docs/` | Product brief and routing-service spike |
+| `design/` | Clickable sketch prototype |
+| `.claude/serve.js`, `.claude/launch.json` | Tiny local static server for previewing |

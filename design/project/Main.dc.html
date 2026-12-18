@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RunInShape: clickable sketch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button,input{font:inherit}
+button{cursor:pointer;color:#1B1B1B}
+:focus-visible{outline:3px solid #1B1B1B;outline-offset:2px}
+label.opt:focus-within{outline:3px solid #1B1B1B;outline-offset:2px}
+.h1{margin:0 0 6px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+.p{margin:0 0 14px;font-size:16px;line-height:1.4;color:#4A4A4A}
+.help{margin-top:6px;font-size:14px;line-height:1.35;color:#4A4A4A}
+.lbl{display:flex;justify-content:space-between;margin:16px 0 6px;font-size:15px;font-weight:700}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;padding:12px 16px;border-radius:14px;border:2px solid #1B1B1B;background:#fff;font-size:17px;font-weight:600;line-height:1.2;text-align:center}
+.btn.pri{background:#C8400B;border-color:#C8400B;color:#fff;font-size:18px;font-weight:700;min-height:56px}
+.btn.sm{width:auto;min-height:44px;padding:8px 14px;font-size:15px}
+.btn[aria-disabled="true"]{background:#ECECE6;border:2px dashed #A5A59C;color:#5C5C5C;cursor:not-allowed}
+.link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 6px;border:0;background:none;font-size:16px;font-weight:600;text-decoration:underline}
+.inp{width:100%;min-height:52px;padding:0 14px;border:2px solid #8A8A8A;border-radius:12px;background:#fff;font-size:16px;color:#1B1B1B}
+.inp.bad{border-color:#B42318;box-shadow:0 0 0 1px #B42318}
+.msg{display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:15px;line-height:1.35}
+.msg svg{flex:none;margin-top:1px}
+.alert{display:flex;gap:10px;padding:12px 14px;border-radius:12px;border:2px solid #1B1B1B;background:#F5F5F2;font-size:15px;line-height:1.4}
+.alert.err{border-color:#B42318;background:#FEF3F2}
+.alert.warn{border-color:#B54708;background:#FFFAEB}
+.card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 8px;border:2px solid #8A8A8A;border-radius:16px;background:#fff;text-align:center}
+.card.sel{border-color:#C8400B;box-shadow:0 0 0 1px #C8400B;background:#FDEBE3}
+.chk{position:absolute;top:8px;right:8px;display:flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:12px;background:#C8400B;color:#fff}
+.sc{display:inline-flex;gap:4px;align-items:center;font-size:14px;font-weight:700;color:#8F2D07}
+.res{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 10px;border:0;border-bottom:1px solid #E4E4DD;background:#fff;font-size:16px;text-align:left}
+.dv{display:block;width:100%;min-height:32px;margin:2px 0;padding:5px 10px;border:2px solid transparent;border-radius:8px;background:none;font-size:14px;text-align:left}
+.dv.on{border-color:#1B1B1B;background:#F1F1EC;font-weight:700}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}
+.drawing{stroke-dasharray:1;animation:draw 2.4s ease-in-out infinite}
+</style>
+</helmet>
+<div style="width:760px;height:900px;padding:28px;display:flex;gap:28px;align-items:flex-start;background:#E7E6E0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1B1B1B">
+
+<!-- ================= PHONE ================= -->
+<div style="position:relative;width:390px;height:844px;flex:none;overflow:hidden;border-radius:30px;background:#fff;box-shadow:0 0 0 1px #C9C9C0,0 12px 40px rgba(0,0,0,.16)">
+
+  <!-- MAP -->
+  <div style="position:absolute;left:0;top:0;width:390px;height:{{ m.h }}px;overflow:hidden;background:#ECECE6;transition:height .25s ease">
+    <svg width="100%" height="100%" viewBox="{{ m.vb }}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="{{ m.label }}" style="display:block">
+      <defs><pattern id="ris-blk" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 0H24M0 24H24M0 0V24M24 0V24" fill="none" stroke="#D5D5CC" stroke-width="7"/><path d="M0 0H24M0 24H24M0 0V24M24 0V24" fill="none" stroke="#FFFFFF" stroke-width="4.5"/><rect x="5" y="5" width="14" height="14" rx="2" fill="#E3E3DB"/></pattern></defs>
+      <rect width="1200" height="1000" fill="#ECECE6"/>
+      <rect width="1200" height="1000" fill="url(#ris-blk)"/>
+      <path d="M0 336H1200M0 624H1200M336 0V1000M624 0V1000" fill="none" stroke="#D5D5CC" stroke-width="12"/>
+      <path d="M0 336H1200M0 624H1200M336 0V1000M624 0V1000" fill="none" stroke="#FFFFFF" stroke-width="9"/>
+      <rect x="96" y="648" width="216" height="168" rx="10" fill="#D8E3CE"/>
+      <path d="M96 706C160 726 220 684 312 724M204 648C214 704 192 760 222 816" fill="none" stroke="#FFFFFF" stroke-width="3" opacity=".9"/>
+      <rect x="648" y="120" width="168" height="120" rx="10" fill="#D8E3CE"/>
+      <path d="M930 -20C880 200 830 300 868 500S900 800 840 1020" fill="none" stroke="#BFD0DA" stroke-width="128" stroke-linecap="round"/>
+      <path d="M930 -20C880 200 830 300 868 500S900 800 840 1020" fill="none" stroke="#CDDCE4" stroke-width="120" stroke-linecap="round"/>
+      <g font-size="12" font-weight="600" fill="#55554F" stroke="#FFFFFF" stroke-width="3.5" paint-order="stroke" font-family="Inter,system-ui,sans-serif">
+        <text x="364" y="484">Church Street</text>
+        <text transform="translate(331 290) rotate(-90)">Mill Road</text>
+        <text x="690" y="628">Park Lane</text>
+        <text x="106" y="736" fill="#46563E">Greenfield Park</text>
+        <text x="660" y="184" fill="#46563E">Mill Park</text>
+        <text transform="translate(792 380) rotate(-84)" fill="#4A6575">River Dee</text>
+      </g>
+      <path d="{{ m.route }}" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" display="{{ m.routeDisp }}"/>
+      <path d="{{ m.route }}" fill="none" stroke="#C8400B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1" class="{{ m.routeCls }}" display="{{ m.routeDisp }}"/>
+      <path d="{{ m.ideal }}" fill="none" stroke="#1B1B1B" stroke-width="2" stroke-dasharray="7 5" stroke-linejoin="round" display="{{ m.idealDisp }}"/>
+      <g transform="translate({{ m.sx }} {{ m.sy }})" display="{{ m.ringDisp }}">
+        <circle r="12" fill="#FFFFFF" fill-opacity=".8" stroke="#1B1B1B" stroke-width="3.5"/>
+        <text y="32" text-anchor="middle" font-size="12" font-weight="700" fill="#1B1B1B" stroke="#FFFFFF" stroke-width="3.5" paint-order="stroke" display="{{ m.callDisp }}">{{ s.legendRing }}</text>
+      </g>
+      <g transform="translate({{ m.fx }} {{ m.fy }})" display="{{ m.filledDisp }}">
+        <circle r="12" fill="#1B1B1B" stroke="#FFFFFF" stroke-width="3"/>
+        <circle r="4" fill="#FFFFFF"/>
+        <text y="-20" text-anchor="middle" font-size="12" font-weight="700" fill="#1B1B1B" stroke="#FFFFFF" stroke-width="3.5" paint-order="stroke" display="{{ m.callDisp }}">{{ s.legendFilled }}</text>
+      </g>
+    </svg>
+
+    <div style="position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:22px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.22);font-size:15px;font-weight:800">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C8400B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17V9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8"/></svg>
+      <span>{{ s.appName }}</span>
+    </div>
+
+    <sc-if value="{{ f.crosshair }}" hint-placeholder-val="{{ false }}">
+      <div style="position:absolute;left:195px;top:{{ m.mid }}px;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:none">
+        <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><g stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"><circle cx="24" cy="24" r="9"/><path d="M24 3v12M24 33v12M3 24h12M33 24h12"/></g><g stroke="#1B1B1B" stroke-width="3" stroke-linecap="round"><circle cx="24" cy="24" r="9"/><path d="M24 3v12M24 33v12M3 24h12M33 24h12"/></g></svg>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ f.legend }}" hint-placeholder-val="{{ false }}">
+      <div style="position:absolute;left:12px;bottom:34px;display:flex;flex-direction:column;gap:5px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.94);box-shadow:0 1px 6px rgba(0,0,0,.2);font-size:13px;font-weight:600">
+        <sc-if value="{{ f.lgRoute }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px"><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><path d="M2 6H24" stroke="#C8400B" stroke-width="5" stroke-linecap="round"/></svg>{{ s.legendRoute }}</div></sc-if>
+        <sc-if value="{{ f.lgIdeal }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px"><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><path d="M2 6H24" stroke="#1B1B1B" stroke-width="2" stroke-dasharray="5 4"/></svg>{{ s.legendIdeal }}</div></sc-if>
+        <sc-if value="{{ f.lgFilled }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px"><svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true"><circle cx="13" cy="7" r="6" fill="#1B1B1B"/><circle cx="13" cy="7" r="2" fill="#fff"/></svg>{{ s.legendFilled }}</div></sc-if>
+        <sc-if value="{{ f.lgRing }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px"><svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true"><circle cx="13" cy="7" r="5.5" fill="#fff" stroke="#1B1B1B" stroke-width="2.5"/></svg>{{ s.legendRing }}</div></sc-if>
+      </div>
+    </sc-if>
+  </div>
+
+  <!-- SHEET -->
+  <div style="position:absolute;left:0;right:0;bottom:0;top:{{ m.sheetTop }}px;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -4px 20px rgba(0,0,0,.14);transition:top .25s ease">
+    <div style="flex:1;min-height:0;overflow-y:auto;padding:16px 20px 12px">
+
+      <sc-if value="{{ f.steps }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;align-items:center;justify-content:space-between;min-height:44px">
+          <span style="font-size:14px;font-weight:700;color:#4A4A4A">{{ v.stepText }}</span>
+          <sc-if value="{{ f.back }}" hint-placeholder-val="{{ false }}"><button class="link" onClick="{{ h.back }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>{{ s.back }}</button></sc-if>
+        </div>
+        <div style="display:flex;gap:6px;margin:0 0 14px"><sc-for list="{{ v.bars }}" as="b" hint-placeholder-count="3"><span style="flex:1;height:6px;border-radius:3px;background:{{ b.bg }}"></span></sc-for></div>
+      </sc-if>
+
+      <!-- ===== 1 START ===== -->
+      <sc-if value="{{ f.start }}" hint-placeholder-val="{{ true }}">
+
+        <sc-if value="{{ f.pin }}" hint-placeholder-val="{{ false }}">
+          <h1 class="h1">{{ s.pinH }}</h1>
+          <p class="p">{{ s.pinHelp }}</p>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:230px;margin:6px auto 0">
+            <span></span>
+            <button class="btn" style="padding:0" aria-label="{{ s.nudgeN }}" onClick="{{ h.nN }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+            <span></span>
+            <button class="btn" style="padding:0" aria-label="{{ s.nudgeW }}" onClick="{{ h.nW }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+            <span style="display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#4A4A4A">{{ s.nudgeStep }}</span>
+            <button class="btn" style="padding:0" aria-label="{{ s.nudgeE }}" onClick="{{ h.nE }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <span></span>
+            <button class="btn" style="padding:0" aria-label="{{ s.nudgeS }}" onClick="{{ h.nS }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+            <span></span>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ f.pick }}" hint-placeholder-val="{{ true }}">
+          <h1 class="h1">{{ s.startH }}</h1>
+          <p class="p">{{ s.startPitch }}</p>
+          <sc-if value="{{ f.gpsOk }}" hint-placeholder-val="{{ true }}">
+            <button class="btn" onClick="{{ h.useLoc }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>{{ s.useLocation }}</button>
+          </sc-if>
+          <sc-if value="{{ f.gpsDenied }}" hint-placeholder-val="{{ false }}">
+            <button class="btn" aria-disabled="true" onClick="{{ h.noop }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>{{ s.useLocation }}<span style="font-size:13px;font-weight:700;border:1.5px solid #5C5C5C;border-radius:8px;padding:1px 6px">{{ s.gpsNA }}</span></button>
+            <div class="msg" role="alert"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B54708" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span>{{ s.gpsDenied }}</span></div>
+          </sc-if>
+          <label class="lbl" for="ris-q"><span>{{ s.searchLabel }}</span></label>
+          <div style="position:relative">
+            <input id="ris-q" type="search" class="{{ v.qCls }}" style="padding-right:104px" autocomplete="off" value="{{ v.query }}" placeholder="{{ s.searchPlaceholder }}" aria-invalid="{{ f.notFound }}" onInput="{{ h.onQuery }}" onChange="{{ h.onQuery }}">
+            <button class="btn sm" style="position:absolute;right:4px;top:4px;min-height:44px" onClick="{{ h.search }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>{{ s.searchBtn }}</button>
+          </div>
+          <sc-if value="{{ f.notFound }}" hint-placeholder-val="{{ false }}"><div class="msg" role="alert"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span>{{ s.addrNotFound }}</span></div></sc-if>
+          <sc-if value="{{ f.results }}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style:none;margin:6px 0 0;padding:0;border:2px solid #8A8A8A;border-radius:12px;overflow:hidden"><sc-for list="{{ v.results }}" as="r" hint-placeholder-count="3"><li><button class="res" onClick="{{ r.pick }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.label }}</span></button></li></sc-for></ul>
+          </sc-if>
+          <button class="btn" style="margin-top:14px" onClick="{{ h.dropPin }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{{ s.dropPin }}</button>
+        </sc-if>
+
+        <sc-if value="{{ f.done }}" hint-placeholder-val="{{ false }}">
+          <h1 class="h1">{{ s.startH }}</h1>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 12px 12px 14px;border:2px solid #1B1B1B;border-radius:14px">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="#1B1B1B" stroke="#1B1B1B" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5" fill="#fff"/></svg>
+            <div style="min-width:0;flex:1"><div style="font-size:13px;font-weight:700;color:#4A4A4A">{{ s.yourStart }}</div><div title="{{ v.startLabel }}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:700">{{ v.startLabel }}</div></div>
+            <button class="btn sm" onClick="{{ h.movePin }}">{{ s.movePin }}</button>
+          </div>
+          <sc-if value="{{ f.editing }}" hint-placeholder-val="{{ false }}">
+            <div class="alert" style="margin-top:12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><div><div>{{ s.keptNote }}</div><div style="margin-top:4px;font-weight:700">{{ v.summary }}</div></div></div>
+          </sc-if>
+          <button class="link" style="margin-top:6px" onClick="{{ h.otherStart }}">{{ s.otherStart }}</button>
+        </sc-if>
+      </sc-if>
+
+      <!-- ===== 2 SHAPE ===== -->
+      <sc-if value="{{ f.shape }}" hint-placeholder-val="{{ false }}">
+        <h1 class="h1">{{ s.shapeH }}</h1>
+
+        <sc-if value="{{ f.shapeMain }}" hint-placeholder-val="{{ false }}">
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px">
+            <sc-for list="{{ v.cards }}" as="c" hint-placeholder-count="4">
+              <button class="{{ c.cls }}" aria-pressed="{{ c.sel }}" style="min-height:112px" onClick="{{ c.pick }}">
+                <sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><span class="chk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></sc-if>
+                <svg width="64" height="52" viewBox="0 0 64 52" aria-hidden="true"><polygon points="{{ c.pts }}" fill="none" stroke="#1B1B1B" stroke-width="3" stroke-linejoin="round"/></svg>
+                <span style="font-size:17px;font-weight:700">{{ c.name }}</span>
+                <sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><span class="sc">{{ s.selected }}</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+
+          <label class="lbl" for="ris-typed"><span>{{ s.typeLabel }}</span><span style="font-weight:600;color:#4A4A4A">{{ v.counter }}</span></label>
+          <input id="ris-typed" class="{{ v.typedCls }}" autocomplete="off" value="{{ v.typed }}" placeholder="{{ s.typePlaceholder }}" aria-invalid="{{ f.typedBad }}" onInput="{{ h.onTyped }}" onChange="{{ h.onTyped }}">
+          <sc-if value="{{ f.typedLong }}" hint-placeholder-val="{{ false }}"><div class="msg" role="alert"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span>{{ s.typeLong }}</span></div></sc-if>
+          <sc-if value="{{ f.typedChars }}" hint-placeholder-val="{{ false }}"><div class="msg" role="alert"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span>{{ s.typeChars }}</span></div></sc-if>
+          <sc-if value="{{ f.typedHelp }}" hint-placeholder-val="{{ true }}"><div class="help">{{ s.typeHelp }}</div></sc-if>
+        </sc-if>
+
+        <label class="lbl" for="ris-desc"><span>{{ s.descLabel }}</span></label>
+        <div style="position:relative">
+          <input id="ris-desc" class="inp" style="padding-right:118px" autocomplete="off" value="{{ v.desc }}" placeholder="{{ s.descPlaceholder }}" onInput="{{ h.onDesc }}" onChange="{{ h.onDesc }}">
+          <button class="btn sm" style="position:absolute;right:4px;top:4px" onClick="{{ h.findShape }}">{{ s.descBtn }}</button>
+        </div>
+        <div class="help">{{ s.descNote }}</div>
+        <sc-if value="{{ f.descMatch }}" hint-placeholder-val="{{ false }}"><div class="msg"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span>{{ v.matchText }}</span></div></sc-if>
+
+        <sc-if value="{{ f.noMatch }}" hint-placeholder-val="{{ false }}">
+          <div class="msg" role="alert"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B54708" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span>{{ v.noMatchText }}</span></div>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px">
+            <sc-for list="{{ v.closest }}" as="c" hint-placeholder-count="3">
+              <button class="{{ c.cls }}" aria-pressed="{{ c.sel }}" style="min-height:96px" onClick="{{ c.pick }}">
+                <svg width="48" height="40" viewBox="0 0 64 52" aria-hidden="true"><polygon points="{{ c.pts }}" fill="none" stroke="#1B1B1B" stroke-width="3.5" stroke-linejoin="round"/></svg>
+                <span style="font-size:15px;font-weight:700">{{ c.name }}</span>
+              </button>
+            </sc-for>
+          </div>
+          <button class="link" style="margin-top:6px" onClick="{{ h.descBack }}">{{ s.descBack }}</button>
+        </sc-if>
+      </sc-if>
+
+      <!-- ===== 3 DISTANCE ===== -->
+      <sc-if value="{{ f.dist }}" hint-placeholder-val="{{ false }}">
+        <h1 class="h1">{{ s.distH }}</h1>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">
+          <button class="btn" style="width:52px;padding:0" aria-label="{{ s.shorter }}" onClick="{{ h.dec }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <div style="font-size:44px;font-weight:800;line-height:1;letter-spacing:-.02em" aria-live="polite">{{ v.kmText }}</div>
+          <button class="btn" style="width:52px;padding:0" aria-label="{{ s.longer }}" onClick="{{ h.inc }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <input type="range" min="2" max="30" step="0.5" value="{{ v.km }}" aria-label="{{ s.sliderLabel }}" style="display:block;width:100%;height:44px;margin:4px 0 0;accent-color:#C8400B" onInput="{{ h.onKm }}" onChange="{{ h.onKm }}">
+        <div style="display:flex;gap:8px;margin-top:2px">
+          <sc-for list="{{ v.chips }}" as="c" hint-placeholder-count="4">
+            <button class="{{ c.cls }}" aria-pressed="{{ c.sel }}" style="flex:1;flex-direction:row;gap:4px;border-radius:24px;min-height:48px;padding:6px 4px;font-size:16px;font-weight:700" onClick="{{ c.pick }}">
+              <sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8F2D07" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>{{ c.label }}
+            </button>
+          </sc-for>
+        </div>
+        <div class="lbl" id="ris-road"><span>{{ s.roadH }}</span></div>
+        <div role="radiogroup" aria-labelledby="ris-road" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+          <sc-for list="{{ v.roads }}" as="r" hint-placeholder-count="2">
+            <label class="{{ r.cls }}" style="align-items:flex-start;text-align:left;gap:4px;padding:12px;cursor:pointer">
+              <input type="radio" name="ris-roadpref" value="{{ r.id }}" checked="{{ r.sel }}" style="position:absolute;opacity:0;width:1px;height:1px" onChange="{{ r.pick }}">
+              <span style="display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700"><sc-if value="{{ r.sel }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8F2D07" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>{{ r.name }}</span>
+              <span style="font-size:14px;line-height:1.35;color:#4A4A4A">{{ r.help }}</span>
+            </label>
+          </sc-for>
+        </div>
+        <button class="link" style="margin-top:8px" aria-expanded="{{ f.more }}" onClick="{{ h.toggleMore }}">{{ s.more }}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate({{ v.chev }}deg)"><path d="M6 9l6 6 6-6"/></svg></button>
+        <sc-if value="{{ f.more }}" hint-placeholder-val="{{ false }}">
+          <div class="lbl" id="ris-margin" style="margin-top:4px"><span>{{ s.marginH }}</span></div>
+          <div style="display:flex;gap:8px">
+            <sc-for list="{{ v.margins }}" as="c" hint-placeholder-count="4">
+              <button class="{{ c.cls }}" aria-pressed="{{ c.sel }}" style="flex:1;flex-direction:row;gap:4px;min-height:48px;padding:6px 4px;font-size:16px;font-weight:700" onClick="{{ c.pick }}"><sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8F2D07" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>{{ c.label }}</button>
+            </sc-for>
+          </div>
+          <div class="help">{{ s.marginHelp }}</div>
+        </sc-if>
+      </sc-if>
+
+      <!-- ===== 4 PROPOSALS ===== -->
+      <sc-if value="{{ f.prop }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ f.linkBanner }}" hint-placeholder-val="{{ false }}">
+          <div class="alert" style="margin-bottom:14px;align-items:flex-start"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><div><div>{{ s.linkBanner }}</div><button class="link" style="padding:6px 0;min-height:44px" onClick="{{ h.editStart }}">{{ s.editStart }}</button></div></div>
+        </sc-if>
+        <h1 class="h1">{{ s.propH }}</h1>
+        <p class="p" style="margin-bottom:12px">{{ s.propSub }}</p>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+          <sc-for list="{{ v.props }}" as="c" hint-placeholder-count="3">
+            <button class="{{ c.cls }}" aria-pressed="{{ c.sel }}" style="min-height:176px;justify-content:flex-start;padding:8px 6px 10px" onClick="{{ c.pick }}">
+              <sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><span class="chk" style="top:6px;right:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></sc-if>
+              <svg width="100" height="76" viewBox="0 0 100 76" aria-hidden="true"><polygon points="{{ c.pts }}" fill="none" stroke="#1B1B1B" stroke-width="2.5" stroke-linejoin="round"/><circle cx="{{ c.ax }}" cy="{{ c.ay }}" r="5.5" fill="#1B1B1B" stroke="#fff" stroke-width="2"/></svg>
+              <span style="font-size:14px;font-weight:700;line-height:1.25">{{ c.name }}</span>
+              <span style="font-size:14px;color:#4A4A4A">{{ c.km }}</span>
+              <sc-if value="{{ c.sel }}" hint-placeholder-val="{{ false }}"><span class="sc">{{ s.selected }}</span></sc-if>
+            </button>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- ===== 5 ROUTING ===== -->
+      <sc-if value="{{ f.routing }}" hint-placeholder-val="{{ false }}">
+        <h1 class="h1">{{ s.routingH }}</h1>
+        <p class="p">{{ s.routingText }}</p>
+        <div style="height:8px;border-radius:4px;background:#E4E4DD;overflow:hidden" role="progressbar" aria-label="{{ s.routingH }}"><div style="width:40%;height:100%;border-radius:4px;background:#C8400B;animation:slide 1.4s ease-in-out infinite"></div></div>
+      </sc-if>
+
+      <!-- ===== 6 RESULT ===== -->
+      <sc-if value="{{ f.res }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ f.hasRoute }}" hint-placeholder-val="{{ false }}">
+          <h1 class="h1">{{ s.resultH }}</h1>
+          <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+            <span style="font-size:40px;font-weight:800;line-height:1.1;letter-spacing:-.02em">{{ v.distText }}</span>
+            <span class="help" style="margin:0">{{ v.targetLine }}</span>
+          </div>
+          <sc-if value="{{ f.off }}" hint-placeholder-val="{{ false }}">
+            <div class="alert warn" role="alert" style="margin-top:12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B54708" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span>{{ v.offText }}</span></div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px">
+              <button class="btn" style="font-size:15px" onClick="{{ h.changeDistance }}">{{ s.changeDistance }}</button>
+              <button class="btn" style="font-size:15px" onClick="{{ h.tryOther }}">{{ s.tryOther }}</button>
+            </div>
+          </sc-if>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:48px">
+            <span id="ris-ov" style="font-size:16px;font-weight:600">{{ s.overlayLabel }}</span>
+            <button role="switch" aria-checked="{{ f.overlay }}" aria-labelledby="ris-ov" onClick="{{ h.toggleOverlay }}" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 6px 4px 12px;border:2px solid #1B1B1B;border-radius:24px;background:#fff;font-size:14px;font-weight:700"><span>{{ v.overlayText }}</span><span style="display:flex;width:44px;height:26px;border-radius:13px;background:{{ v.swBg }};padding:3px;justify-content:{{ v.swJust }}"><span style="width:20px;height:20px;border-radius:10px;background:#fff"></span></span></button>
+          </div>
+          <div class="msg" style="margin-top:6px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span style="font-size:14px;color:#4A4A4A">{{ s.safety }}</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:0 10px;margin-top:6px">
+            <button class="link" onClick="{{ h.editStart }}">{{ s.editStart }}</button>
+            <button class="link" onClick="{{ h.editSettings }}">{{ s.editSettings }}</button>
+            <button class="link" onClick="{{ h.newRoute }}">{{ s.newRoute }}</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ f.noRoute }}" hint-placeholder-val="{{ false }}">
+          <h1 class="h1">{{ s.noRouteH }}</h1>
+          <div class="alert err" role="alert" style="margin-top:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span>{{ s.noRoute }}</span></div>
+        </sc-if>
+        <sc-if value="{{ f.err }}" hint-placeholder-val="{{ false }}">
+          <h1 class="h1">{{ s.errH }}</h1>
+          <div class="alert err" role="alert" style="margin-top:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span>{{ v.errText }}</span></div>
+        </sc-if>
+      </sc-if>
+    </div>
+
+    <!-- FOOTER -->
+    <div style="flex:none;display:flex;flex-direction:column;gap:2px;padding:12px 20px 18px;border-top:1px solid #E4E4DD;background:#fff">
+      <sc-if value="{{ f.ftPin }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.setPin }}">{{ s.setPin }}</button><button class="link" style="align-self:center" onClick="{{ h.cancelPin }}">{{ s.cancel }}</button></sc-if>
+      <sc-if value="{{ f.ftToShape }}" hint-placeholder-val="{{ true }}"><button class="btn pri" aria-disabled="{{ f.shapeLocked }}" onClick="{{ h.toShape }}">{{ s.chooseShape }}</button></sc-if>
+      <sc-if value="{{ f.ftEdit }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.showProposals }}">{{ s.showProposals }}</button><div style="display:flex;justify-content:center;gap:12px"><button class="link" onClick="{{ h.editShape }}">{{ s.editShape }}</button><button class="link" onClick="{{ h.editDistance }}">{{ s.editDistance }}</button></div></sc-if>
+      <sc-if value="{{ f.ftToDist }}" hint-placeholder-val="{{ false }}"><button class="btn pri" aria-disabled="{{ f.distLocked }}" onClick="{{ h.toDist }}">{{ s.chooseDistance }}</button></sc-if>
+      <sc-if value="{{ f.ftProposals }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.showProposals }}">{{ s.showProposals }}</button></sc-if>
+      <sc-if value="{{ f.ftMake }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.makeRoute }}">{{ s.makeRoute }}</button><button class="link" style="align-self:center" onClick="{{ h.back }}">{{ s.back }}</button></sc-if>
+      <sc-if value="{{ f.ftCancel }}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{ h.cancelRouting }}">{{ s.cancel }}</button></sc-if>
+      <sc-if value="{{ f.ftExport }}" hint-placeholder-val="{{ false }}">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+          <button class="btn pri" style="font-size:16px;padding:8px" onClick="{{ h.openGpx }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{{ s.downloadGpx }}</button>
+          <button class="btn" style="font-size:16px;padding:8px" onClick="{{ h.openLink }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>{{ s.copyLink }}</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ f.ftNoRoute }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.editStart }}">{{ s.editStart }}</button></sc-if>
+      <sc-if value="{{ f.ftRetry }}" hint-placeholder-val="{{ false }}"><button class="btn pri" onClick="{{ h.makeRoute }}">{{ s.tryAgain }}</button></sc-if>
+    </div>
+  </div>
+
+  <!-- START POINT SHEET (6e) -->
+  <sc-if value="{{ f.sheet }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;left:0;right:0;top:{{ m.sheetTop }}px;bottom:0;background:rgba(27,27,27,.45);z-index:4"></div>
+    <div role="dialog" aria-labelledby="ris-sheet-t" style="position:absolute;left:0;right:0;bottom:0;z-index:5;padding:14px 20px 20px;border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -8px 32px rgba(0,0,0,.3)">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h2 id="ris-sheet-t" style="margin:0;font-size:22px;font-weight:800">{{ s.sheetH }}</h2>
+        <button aria-label="{{ s.close }}" onClick="{{ h.closeSheet }}" style="display:flex;width:44px;height:44px;align-items:center;justify-content:center;border:0;background:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div role="radiogroup" aria-labelledby="ris-sheet-t" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px">
+        <label class="{{ v.exactCls }}" style="min-height:64px;cursor:pointer;flex-direction:row;gap:6px;font-size:16px;font-weight:700">
+          <input type="radio" name="ris-startopt" value="exact" checked="{{ f.optExact }}" style="position:absolute;opacity:0;width:1px;height:1px" onChange="{{ h.optExact }}">
+          <sc-if value="{{ f.optExact }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8F2D07" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>{{ s.optExact }}
+        </label>
+        <label class="{{ v.nearCls }}" style="min-height:64px;cursor:pointer;flex-direction:row;gap:6px;font-size:16px;font-weight:700">
+          <input type="radio" name="ris-startopt" value="nearby" checked="{{ f.optNear }}" style="position:absolute;opacity:0;width:1px;height:1px" onChange="{{ h.optNear }}">
+          <sc-if value="{{ f.optNear }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8F2D07" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>{{ s.optNear }}
+        </label>
+      </div>
+      <sc-if value="{{ f.optNear }}" hint-placeholder-val="{{ false }}"><div class="help">{{ s.nearHelp }}</div></sc-if>
+      <div class="msg" style="margin:12px 0 14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>{{ s.privacy }}</span></div>
+      <button class="btn pri" onClick="{{ h.confirmExport }}">{{ v.confirmLabel }}</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ f.toast }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;left:20px;right:20px;bottom:30px;z-index:6;display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:#1B1B1B;color:#fff;font-size:16px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.35)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>{{ v.toast }}</div>
+  </sc-if>
+  <div role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">{{ v.live }}</div>
+</div>
+
+<!-- ================= SHOW STATE ================= -->
+<div style="width:280px;flex:none;max-height:844px;overflow-y:auto;padding:16px;border-radius:18px;background:#fff;box-shadow:0 1px 0 #D5D5CC">
+  <h2 style="margin:0 0 4px;font-size:18px;font-weight:800">Show state</h2>
+  <p style="margin:0 0 6px;font-size:13px;line-height:1.4;color:#4A4A4A">Developer menu: jump to any screen or error state. The map is illustrative and the routes are pre-drawn. Typed text always previews as the "27" outline.</p>
+  <sc-for list="{{ dev }}" as="d" hint-placeholder-count="12">
+    <sc-if value="{{ d.isHead }}" hint-placeholder-val="{{ false }}"><div style="margin:14px 0 4px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#5C5C5C">{{ d.label }}</div></sc-if>
+    <sc-if value="{{ d.isBtn }}" hint-placeholder-val="{{ true }}"><button class="{{ d.cls }}" aria-current="{{ d.on }}" onClick="{{ d.go }}">{{ d.label }}</button></sc-if>
+  </sc-for>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":900}}'>
+class Component extends DCLogic {
+  constructor(...a) { super(...a); this.state = this.base(); }
+
+  base() {
+    return { screen: 'start', gps: 'idle', query: '', notFound: false, pinMode: false, cx: 0, cy: 0, sx: 0, sy: 0,
+      startSet: false, startLabel: '', editing: false, fromLink: false, shape: null, typed: '', desc: '', descState: 'none',
+      km: 10, road: 'quiet', moreOpen: false, margin: 10, sel: 0, resState: 'ok', overlay: false, sheet: null,
+      startOpt: 'exact', toast: '', live: '', preset: 'p_start' };
+  }
+  filled(o) {
+    return Object.assign(this.base(), { startSet: true, startLabel: 'Church Street 14, Greenfield', shape: 'heart' }, o);
+  }
+  componentWillUnmount() { clearTimeout(this._t); clearTimeout(this._tt); }
+
+  strings() {
+    return {
+      appName: 'RunInShape', back: 'Back', stepOf: 'Step {step} of {total}',
+      startH: 'Where do you start?', startPitch: 'Choose a shape and a distance. We plan a loop that starts and ends here.',
+      useLocation: 'Use my location', gpsNA: 'Unavailable', gpsDenied: 'Location is off. Search for an address or drop a pin on the map.',
+      searchLabel: 'Search for an address or place', searchPlaceholder: 'Church Street 14', searchBtn: 'Search',
+      addrNotFound: "We can't find this address. Check the spelling or drop a pin on the map.",
+      dropPin: 'Drop a pin on the map', pinH: 'Drop a pin', pinHelp: 'Move the map until the cross sits on your start.',
+      setPin: 'Set pin here', cancel: 'Cancel', nudgeN: 'Move pin 50 m north', nudgeS: 'Move pin 50 m south',
+      nudgeW: 'Move pin 50 m west', nudgeE: 'Move pin 50 m east', nudgeStep: '50 m',
+      yourStart: 'Your start', movePin: 'Move pin', otherStart: 'Choose another start',
+      chooseShape: 'Choose your shape', showProposals: 'Show 3 proposals', editShape: 'Edit shape', editDistance: 'Edit distance',
+      keptNote: 'Shape, distance and settings are kept.',
+      shapeH: 'Which shape do you want to run?', selected: 'Selected',
+      typeLabel: 'Or type it', typePlaceholder: '27', typeHelp: 'Letters and numbers, up to {max_chars}.',
+      typeLong: 'Use up to {max_chars} letters or numbers.', typeChars: 'Only letters (A-Z) and numbers (0-9) work.',
+      descLabel: 'Or describe it', descPlaceholder: 'a heart', descBtn: 'Find shape',
+      descNote: 'No AI here. We match your words to a fixed list of shapes.', descMatch: 'Matched: {shape}.',
+      descNone: "We don't have a shape for '{query}'. These 3 are the closest.", descBack: 'Back to the shape list',
+      chooseDistance: 'Choose your distance',
+      distH: 'How far do you want to run?', shorter: 'Shorter by 0.5 km', longer: 'Longer by 0.5 km', sliderLabel: 'Distance in kilometres',
+      roadH: 'Road preference', roadQuiet: 'Quiet', roadQuietHelp: 'Footpaths, parks and quiet streets. The shape is less exact.',
+      roadAcc: 'Accurate shape', roadAccHelp: 'Anything you can walk. The shape fits best.',
+      more: 'More options', marginH: 'Maximum deviation', marginHelp: 'How far the real distance may differ from your target.',
+      propH: 'Choose a proposal', propSub: 'Same shape, three places around your start. Nothing is routed yet.',
+      placeBottom: 'Start at the bottom', placeLeft: 'Start on the left', placeRight: 'Start on the right',
+      approx: '≈ {distance_km} km', makeRoute: 'Make route',
+      routingH: 'Making your route', routingText: 'Finding paths you can walk between the points of your shape. This takes a few seconds.',
+      resultH: 'Your route is ready.', targetLine: 'Target {target_km} km · margin {margin_pct}%',
+      overlayLabel: 'Show ideal shape', on: 'On', off: 'Off', downloadGpx: 'Download GPX', copyLink: 'Copy link',
+      safety: 'Check the route for traffic and surface before you run. Routes are suggestions.',
+      editStart: 'Edit start', editSettings: 'Edit settings', newRoute: 'New route', changeDistance: 'Change distance',
+      tryOther: 'Try another proposal', tryAgain: 'Try again',
+      offMargin: 'This route is {distance_km} km. You wanted {target_km} km (margin {margin_pct}%). Change the distance or try another proposal.',
+      noRouteH: 'No route from here', noRoute: "We can't make a route from here. The spot may be in water or away from known paths. Edit your start and try again.",
+      errH: 'No route yet', offline: "You're offline. Check your connection and try again.",
+      serviceErr: "Sorry, we can't make routes right now. Try again in a minute.",
+      sheetH: 'Start point', close: 'Close', optExact: 'Exact start', optNear: 'Move start nearby',
+      nearHelp: 'Start and finish move about 300 m along the same route. The route stays the same.',
+      privacy: "Your link and GPX include the start point. Move it so it isn't your front door.",
+      legendFilled: 'Start in file and link', legendRing: 'Your start', legendRoute: 'Your route', legendIdeal: 'Ideal shape',
+      linkCopied: 'Link copied.', gpxDone: 'GPX downloaded.', linkBanner: "You're opening someone else's route. Start, distance and shape are ready.",
+      liveMoved: 'Start moved about 300 m along the route.', liveExact: 'Exact start selected.',
+      liveReady: 'Route ready. {distance_km} km.',
+      mapNone: 'Map. No start chosen yet.', mapStart: 'Map. Your start is at {street}.', mapPin: 'Map. The cross shows where the pin will go.',
+      mapRoute: 'Route of {distance_km} km, start and finish at {street}.',
+      shSquare: 'Square', sh27: '27', shHeart: 'Heart', shStar: 'Star'
+    };
+  }
+  fill(str, v) { return str.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); }
+  fmtNum(n, d) { return new Intl.NumberFormat('en', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); }
+  fmtKm(n) { return this.fmtNum(n, Number.isInteger(n) ? 0 : 1) + ' km'; }
+
+  // ---------- geometry (illustrative, in blocks of 24 px) ----------
+  polyFor(id) {
+    if (id === 'square') return [[0, 0], [6, 0], [6, 6], [0, 6]];
+    if (id === 'star') {
+      const out = [];
+      for (let i = 0; i < 10; i++) { const r = i % 2 ? 1.9 : 4.8, a = -Math.PI / 2 + i * Math.PI / 5; out.push([r * Math.cos(a), r * Math.sin(a)]); }
+      return out;
+    }
+    if (id === 'heart') {
+      const out = [];
+      for (let i = 0; i < 72; i++) {
+        const t = i / 72 * 2 * Math.PI;
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        out.push([x * 0.28, y * 0.28]);
+      }
+      return out;
+    }
+    return [[0, 0], [7, 0], [7, 8], [6, 8], [6, 1], [3, 1], [3, 4], [1, 4], [1, 7], [3, 7], [3, 8], [0, 8], [0, 3], [2, 3], [2, 1], [0, 1]];
+  }
+  resample(poly, step) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+      for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    return out;
+  }
+  anchorIndex(pts, name) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let best = 0, bs = 1e18;
+    pts.forEach((p, i) => {
+      const sc = name === 'bottom' ? (y1 - p[1]) * 100 + Math.abs(p[0] - cx)
+        : name === 'left' ? (p[0] - x0) * 100 + Math.abs(p[1] - cy)
+        : (x1 - p[0]) * 100 + Math.abs(p[1] - cy);
+      if (sc < bs - 1e-9) { bs = sc; best = i; }
+    });
+    return best;
+  }
+  walk(nodes, n) {
+    let x = nodes[nodes.length - 1][0], y = nodes[nodes.length - 1][1];
+    let dx = n[0] - x, dy = n[1] - y;
+    while (dx !== 0 || dy !== 0) {
+      if (Math.abs(dx) >= Math.abs(dy)) { x += Math.sign(dx); dx -= Math.sign(dx); } else { y += Math.sign(dy); dy -= Math.sign(dy); }
+      nodes.push([x, y]);
+    }
+  }
+  despike(nodes) {
+    const out = [];
+    for (const n of nodes) {
+      const l = out[out.length - 1], p = out[out.length - 2];
+      if (l && l[0] === n[0] && l[1] === n[1]) continue;
+      if (p && p[0] === n[0] && p[1] === n[1]) { out.pop(); continue; }
+      out.push(n);
+    }
+    return out;
+  }
+  routeFor(id, name, S) {
+    const G = 24;
+    const pts = this.resample(this.polyFor(id), 0.25);
+    const bi = this.anchorIndex(pts, name), a = pts[bi];
+    const A = [Math.round(a[0]), Math.round(a[1])];
+    const rot = pts.slice(bi).concat(pts.slice(0, bi));
+    let nodes = [[0, 0]];
+    rot.forEach(p => this.walk(nodes, [Math.round(p[0] - A[0]) || 0, Math.round(p[1] - A[1]) || 0]));
+    this.walk(nodes, [0, 0]);
+    nodes = this.despike(nodes);
+    const X = n => S.x + n[0] * G, Y = n => S.y + n[1] * G;
+    let d = 'M' + X(nodes[0]) + ' ' + Y(nodes[0]);
+    for (let i = 1; i < nodes.length; i++) {
+      const p = nodes[i - 1], c = nodes[i], nx = nodes[i + 1];
+      if (!nx || (c[0] - p[0]) !== (nx[0] - c[0]) || (c[1] - p[1]) !== (nx[1] - c[1])) d += 'L' + X(c) + ' ' + Y(c);
+    }
+    const si = (id === 'heart' || id === 'star') ? 1 : 1.06;
+    let di = '';
+    rot.forEach((p, i) => { di += (i ? 'L' : 'M') + (S.x + (p[0] - a[0]) * G * si).toFixed(1) + ' ' + (S.y + (p[1] - a[1]) * G * si).toFixed(1); });
+    const total = nodes.length - 1;
+    const near = nodes[Math.min(nodes.length - 2, Math.max(6, Math.floor(total * 0.2)))];
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    nodes.forEach(n => { x0 = Math.min(x0, X(n)); x1 = Math.max(x1, X(n)); y0 = Math.min(y0, Y(n)); y1 = Math.max(y1, Y(n)); });
+    return { d: d + 'Z', di: di + 'Z', near: { x: X(near), y: Y(near) }, c: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, total };
+  }
+  thumb(id, name, W, H, pad) {
+    const poly = this.polyFor(id);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    poly.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    const k = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+    const ox = (W - (x1 - x0) * k) / 2 - x0 * k, oy = (H - (y1 - y0) * k) / 2 - y0 * k;
+    const pts = poly.map(p => (p[0] * k + ox).toFixed(1) + ',' + (p[1] * k + oy).toFixed(1)).join(' ');
+    const rs = this.resample(poly, 0.25), a = rs[this.anchorIndex(rs, name || 'bottom')];
+    return { pts, ax: +(a[0] * k + ox).toFixed(1), ay: +(a[1] * k + oy).toFixed(1) };
+  }
+  match(text) {
+    const lib = { heart: 'heart', love: 'heart', valentine: 'heart', star: 'star', stars: 'star', square: 'square', box: 'square', block: 'square', '27': 's27', twentyseven: 's27' };
+    const w = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    for (const x of w) if (lib[x]) return lib[x];
+    return null;
+  }
+
+  // ---------- state changes ----------
+  go(o) { this.setState(Object.assign({ preset: '' }, o)); }
+  say(msg) { this.setState({ live: msg }); }
+  toast(msg) {
+    clearTimeout(this._tt);
+    this.setState({ toast: msg, live: msg });
+    this._tt = setTimeout(() => this.setState({ toast: '' }), 2800);
+  }
+  preset(id) {
+    clearTimeout(this._t); clearTimeout(this._tt);
+    const f = o => this.filled(Object.assign({ preset: id }, o));
+    const P = {
+      p_start: () => Object.assign(this.base(), { preset: id }),
+      p_gps: () => Object.assign(this.base(), { preset: id, gps: 'denied' }),
+      p_nf: () => Object.assign(this.base(), { preset: id, query: 'Chruch Stret 12', notFound: true }),
+      p_pin: () => Object.assign(this.base(), { preset: id, pinMode: true }),
+      p_set: () => f({ shape: null }),
+      p_edit: () => f({ editing: true, km: 10 }),
+      p_shape: () => f({ screen: 'shape', shape: null }),
+      p_typed: () => f({ screen: 'shape', shape: null, typed: '27AB9!' }),
+      p_nomatch: () => f({ screen: 'shape', shape: null, desc: 'dragon', descState: 'nomatch' }),
+      p_dist: () => f({ screen: 'distance' }),
+      p_more: () => f({ screen: 'distance', moreOpen: true }),
+      p_prop: () => f({ screen: 'proposals' }),
+      p_route: () => f({ screen: 'routing' }),
+      p_ok: () => f({ screen: 'result' }),
+      p_ovl: () => f({ screen: 'result', overlay: true }),
+      p_off: () => f({ screen: 'result', resState: 'off', overlay: true }),
+      p_water: () => f({ screen: 'result', resState: 'noroute', sx: 16, sy: 1 }),
+      p_err: () => f({ screen: 'result', resState: 'error' }),
+      p_offline: () => f({ screen: 'result', resState: 'offline' }),
+      p_ex: () => f({ screen: 'result', sheet: 'gpx', startOpt: 'exact' }),
+      p_near: () => f({ screen: 'result', sheet: 'link', startOpt: 'nearby', live: this.strings().liveMoved }),
+      p_done: () => f({ screen: 'result', startOpt: 'nearby', toast: this.strings().linkCopied, live: this.strings().linkCopied }),
+      p_link: () => f({ screen: 'proposals', fromLink: true, shape: 's27', km: 12 })
+    };
+    this.setState(P[id]());
+    if (id === 'p_done') this._tt = setTimeout(() => this.setState({ toast: '' }), 4000);
+    const focusId = { p_typed: 'ris-typed', p_more: 'ris-margin' }[id];
+    if (focusId) setTimeout(() => { const e = document.getElementById(focusId); if (e) e.scrollIntoView({ block: 'center' }); }, 80);
+  }
+
+  renderVals() {
+    const st = this.state, S = this.strings();
+    const t = (k, v) => this.fill(S[k], v);
+    const fmtKm = n => this.fmtKm(n), n1 = n => this.fmtNum(n, 1);
+    const screen = st.screen;
+    const s = Object.assign({}, S);
+    const startW = { x: 480 + st.sx * 24, y: 480 + st.sy * 24 };
+    const candW = { x: 480 + st.cx * 24, y: 480 + st.cy * 24 };
+    const names = { square: S.shSquare, s27: S.sh27, heart: S.shHeart, star: S.shStar, typed: (st.typed || '').toUpperCase() };
+    const shapeKey = st.shape === 'typed' ? 's27' : (st.shape || 'heart');
+    const places = ['bottom', 'left', 'right'], factors = [1.02, 0.97, 1.04];
+    const place = nm => ({ bottom: S.placeBottom, left: S.placeLeft, right: S.placeRight })[nm];
+    const noMatch = st.descState === 'nomatch';
+    const hasRouteState = st.resState === 'ok' || st.resState === 'off';
+    const inFlow = st.startSet && st.shape && ['shape', 'distance', 'proposals', 'routing', 'result'].includes(screen);
+    const showRoute = st.startSet && st.shape && ((screen === 'result' && hasRouteState) || screen === 'routing');
+    const showIdeal = st.startSet && st.shape && !noMatch && (['shape', 'distance', 'proposals', 'routing'].includes(screen) || (screen === 'result' && hasRouteState && st.overlay));
+    const geo = inFlow ? this.routeFor(shapeKey, places[st.sel], startW) : null;
+
+    // map
+    const pinMode = screen === 'start' && st.pinMode;
+    const heights = { start: 350, shape: 300, distance: 300, proposals: 320, routing: 350, result: 470 };
+    const mapH = heights[screen];
+    let center = startW;
+    if (pinMode) center = candW; else if (geo && (showRoute || showIdeal)) center = geo.c;
+    const nearby = screen === 'result' && st.startOpt === 'nearby' && geo && hasRouteState;
+    const startShown = st.startSet && !pinMode && !(screen === 'result' && !hasRouteState && st.resState !== 'noroute');
+    const fPos = nearby ? geo.near : startW;
+    const callouts = screen === 'result' && hasRouteState && (st.sheet !== null || st.startOpt === 'nearby');
+    const resKm = st.resState === 'off' ? st.km * 1.26 : st.km * factors[st.sel];
+    const streetNow = nearby ? 'Mill Road' : 'Church Street';
+    let label = S.mapNone;
+    if (pinMode) label = S.mapPin; else if (screen === 'result' && hasRouteState) label = this.fill(S.mapRoute, { distance_km: n1(resKm), street: streetNow }); else if (st.startSet) label = this.fill(S.mapStart, { street: 'Church Street' });
+    const disp = b => (b ? 'inline' : 'none');
+    const m = {
+      h: mapH, mid: mapH / 2, sheetTop: mapH - 20, label,
+      vb: (center.x - 195) + ' ' + (center.y - 253) + ' 390 506',
+      route: geo ? geo.d : '', routeDisp: disp(showRoute), routeCls: screen === 'routing' ? 'drawing' : '',
+      ideal: geo ? geo.di : '', idealDisp: disp(showIdeal),
+      sx: startW.x, sy: startW.y, fx: fPos.x, fy: fPos.y,
+      filledDisp: disp(startShown), ringDisp: disp(startShown && nearby), callDisp: disp(callouts)
+    };
+
+    // flags
+    const typed = st.typed, typedChars = !/^[A-Za-z0-9]*$/.test(typed), typedLong = typed.length > 4;
+    const typedOk = typed.length > 0 && !typedChars && !typedLong;
+    const shapeLocked = !st.shape;
+    const results = (['church street 14, greenfield', 'church lane 2, greenfield', 'churchill road 88, greenfield'])
+      .map((p, i) => ['Church Street 14, Greenfield', 'Church Lane 2, Greenfield', 'Churchill Road 88, Greenfield'][i])
+      .filter(l => st.query.trim().length >= 2 && l.toLowerCase().includes(st.query.trim().toLowerCase()));
+    const f = {
+      steps: ['start', 'shape', 'distance'].includes(screen), back: ['shape', 'distance'].includes(screen),
+      start: screen === 'start', pin: pinMode, pick: screen === 'start' && !pinMode && !st.startSet,
+      done: screen === 'start' && !pinMode && st.startSet, editing: st.editing,
+      gpsOk: st.gps !== 'denied', gpsDenied: st.gps === 'denied', notFound: st.notFound,
+      results: results.length > 0 && !st.notFound,
+      shape: screen === 'shape', shapeMain: !noMatch, noMatch, descMatch: st.descState === 'match',
+      typedBad: typedChars || typedLong, typedLong, typedChars, typedHelp: !(typedChars || typedLong),
+      dist: screen === 'distance', more: st.moreOpen,
+      prop: screen === 'proposals', linkBanner: st.fromLink && screen === 'proposals',
+      routing: screen === 'routing', res: screen === 'result',
+      hasRoute: screen === 'result' && hasRouteState, off: st.resState === 'off', overlay: st.overlay,
+      noRoute: screen === 'result' && st.resState === 'noroute', err: screen === 'result' && (st.resState === 'error' || st.resState === 'offline'),
+      crosshair: pinMode,
+      legend: screen === 'result' && hasRouteState,
+      lgRoute: true, lgIdeal: st.overlay, lgFilled: st.sheet !== null || st.startOpt === 'nearby', lgRing: st.startOpt === 'nearby',
+      ftPin: pinMode, ftToShape: screen === 'start' && !pinMode && !(st.startSet && st.editing),
+      shapeLocked: !st.startSet, ftEdit: screen === 'start' && !pinMode && st.startSet && st.editing,
+      ftToDist: screen === 'shape', distLocked: shapeLocked, ftProposals: screen === 'distance',
+      ftMake: screen === 'proposals', ftCancel: screen === 'routing',
+      ftExport: screen === 'result' && hasRouteState, ftNoRoute: screen === 'result' && st.resState === 'noroute',
+      ftRetry: screen === 'result' && (st.resState === 'error' || st.resState === 'offline'),
+      sheet: st.sheet !== null, optExact: st.startOpt === 'exact', optNear: st.startOpt === 'nearby',
+      toast: st.toast !== ''
+    };
+    if (screen === 'shape') f.shapeLocked = false;
+    f.distLocked = shapeLocked;
+
+    // values
+    const stepNo = { start: 1, shape: 2, distance: 3 }[screen] || 1;
+    const roadName = st.road === 'quiet' ? S.roadQuiet : S.roadAcc;
+    const kmFmt = Number.isInteger(st.km) ? this.fmtNum(st.km, 0) : this.fmtNum(st.km, 1);
+    const shapeName = st.shape ? names[st.shape] : '';
+    const mkSel = (cls, sel) => cls + (sel ? ' sel' : '');
+    const cards = ['square', 's27', 'heart', 'star'].map(id => ({
+      id, name: names[id], pts: this.thumb(id, 'bottom', 64, 52, 5).pts, sel: st.shape === id, cls: mkSel('card', st.shape === id),
+      pick: () => this.go({ shape: id, typed: '', descState: 'none', desc: '' })
+    }));
+    const closest = ['heart', 'star', 'square'].map(id => ({
+      id, name: names[id], pts: this.thumb(id, 'bottom', 64, 52, 5).pts, sel: false, cls: 'card',
+      pick: () => this.go({ shape: id, descState: 'match', desc: names[id].toLowerCase() })
+    }));
+    const props = places.map((nm, i) => {
+      const th = this.thumb(shapeKey, nm, 100, 76, 9);
+      return { name: place(nm), pts: th.pts, ax: th.ax, ay: th.ay, km: this.fill(S.approx, { distance_km: n1(st.km * factors[i]) }),
+        sel: st.sel === i, cls: mkSel('card', st.sel === i), pick: () => this.go({ sel: i }) };
+    });
+    const chips = [5, 10, 15, 21].map(k => ({ label: this.fmtKm(k), sel: st.km === k, cls: mkSel('card', st.km === k), pick: () => this.go({ km: k }) }));
+    const margins = [5, 10, 15, 20].map(k => ({ label: k + '%', sel: st.margin === k, cls: mkSel('card', st.margin === k), pick: () => this.go({ margin: k }) }));
+    const roads = [{ id: 'quiet', name: S.roadQuiet, help: S.roadQuietHelp }, { id: 'accurate', name: S.roadAcc, help: S.roadAccHelp }].map(r => ({
+      id: r.id, name: r.name, help: r.help, sel: st.road === r.id, cls: mkSel('card', st.road === r.id) + ' opt', pick: () => this.go({ road: r.id })
+    }));
+    const offText = this.fill(S.offMargin, { distance_km: n1(resKm), target_km: Number.isInteger(st.km) ? this.fmtNum(st.km, 0) : n1(st.km), margin_pct: st.margin });
+    const v = {
+      stepText: this.fill(S.stepOf, { step: stepNo, total: 3 }),
+      bars: [1, 2, 3].map(i => ({ bg: i <= stepNo ? '#1B1B1B' : '#D5D5CC' })),
+      query: st.query, qCls: 'inp' + (st.notFound ? ' bad' : ''), results: results.map(l => ({ label: l, pick: () => this.go({ startSet: true, startLabel: l, query: l, notFound: false, sx: 0, sy: 0 }) })),
+      startLabel: st.startLabel, summary: [shapeName || names.heart, kmFmt + ' km', roadName].join(' · '),
+      cards, closest, typed, typedCls: 'inp' + (typedChars || typedLong ? ' bad' : ''),
+      counter: typed.length + '/4', desc: st.desc,
+      matchText: this.fill(S.descMatch, { shape: shapeName }), noMatchText: this.fill(S.descNone, { query: st.desc }),
+      km: st.km, kmText: this.fmtKm(st.km), chips, margins, roads, chev: st.moreOpen ? 180 : 0,
+      props, distText: this.fmtKm(+n1(resKm)).replace(/^(\d+) km$/, '$1.0 km'),
+      targetLine: this.fill(S.targetLine, { target_km: Number.isInteger(st.km) ? this.fmtNum(st.km, 0) : n1(st.km), margin_pct: st.margin }),
+      offText, overlayText: st.overlay ? S.on : S.off, swBg: st.overlay ? '#1B1B1B' : '#8A8A8A', swJust: st.overlay ? 'flex-end' : 'flex-start',
+      errText: st.resState === 'offline' ? S.offline : S.serviceErr,
+      exactCls: 'card opt' + (st.startOpt === 'exact' ? ' sel' : ''), nearCls: 'card opt' + (st.startOpt === 'nearby' ? ' sel' : ''),
+      confirmLabel: st.sheet === 'gpx' ? S.downloadGpx : S.copyLink, toast: st.toast, live: st.live
+    };
+    s.typeHelp = this.fill(S.typeHelp, { max_chars: 4 }); s.typeLong = this.fill(S.typeLong, { max_chars: 4 });
+    s.legendFilled = S.legendFilled;
+
+    // handlers
+    const nudge = (dx, dy) => () => this.go({ cx: st.cx + dx, cy: st.cy + dy });
+    const h = {
+      noop: () => {},
+      back: () => this.go({ screen: { shape: 'start', distance: 'shape', proposals: 'distance' }[screen] || 'start' }),
+      useLoc: () => this.go({ startSet: true, startLabel: 'Church Street 14, Greenfield', sx: 0, sy: 0, notFound: false }),
+      onQuery: e => this.go({ query: e.target.value, notFound: false }),
+      search: () => { if (results.length) this.go({ startSet: true, startLabel: results[0], query: results[0], sx: 0, sy: 0 }); else if (st.query.trim()) this.go({ notFound: true }); },
+      dropPin: () => this.go({ pinMode: true, cx: st.sx, cy: st.sy }),
+      movePin: () => this.go({ pinMode: true, cx: st.sx, cy: st.sy }),
+      nN: nudge(0, -1), nS: nudge(0, 1), nW: nudge(-1, 0), nE: nudge(1, 0),
+      setPin: () => this.go({ pinMode: false, startSet: true, sx: st.cx, sy: st.cy, startLabel: (st.cx || st.cy) ? 'Near Church Street, Greenfield' : 'Church Street 14, Greenfield', notFound: false, query: '' }),
+      cancelPin: () => this.go({ pinMode: false }),
+      otherStart: () => this.go({ startSet: false, query: '', notFound: false }),
+      toShape: () => { if (st.startSet) this.go({ screen: 'shape' }); },
+      editShape: () => this.go({ screen: 'shape' }), editDistance: () => this.go({ screen: 'distance' }),
+      onTyped: e => {
+        const val = e.target.value, bad = !/^[A-Za-z0-9]*$/.test(val) || val.length > 4;
+        this.go({ typed: val, descState: 'none', desc: '', shape: val === '' ? st.shape : (bad ? null : (val === '27' ? 's27' : 'typed')) });
+      },
+      onDesc: e => this.go({ desc: e.target.value, descState: 'none' }),
+      findShape: () => {
+        if (!st.desc.trim()) return;
+        const m2 = this.match(st.desc);
+        if (m2) this.go({ shape: m2, descState: 'match', typed: '' }); else this.go({ shape: null, descState: 'nomatch', typed: '' });
+      },
+      descBack: () => this.go({ descState: 'none', desc: '' }),
+      toDist: () => { if (st.shape) this.go({ screen: 'distance' }); },
+      dec: () => this.go({ km: Math.max(2, st.km - 0.5) }), inc: () => this.go({ km: Math.min(30, st.km + 0.5) }),
+      onKm: e => this.go({ km: Math.min(30, Math.max(2, parseFloat(e.target.value) || 10)) }),
+      toggleMore: () => this.go({ moreOpen: !st.moreOpen }),
+      showProposals: () => this.go({ screen: 'proposals', editing: false }),
+      makeRoute: () => {
+        clearTimeout(this._t);
+        this.go({ screen: 'routing', resState: 'ok' });
+        this._t = setTimeout(() => this.setState({ screen: 'result', resState: 'ok', overlay: false, live: this.fill(S.liveReady, { distance_km: n1(st.km * factors[st.sel]) }) }), 2400);
+      },
+      cancelRouting: () => { clearTimeout(this._t); this.go({ screen: 'proposals' }); },
+      toggleOverlay: () => this.go({ overlay: !st.overlay }),
+      openGpx: () => this.go({ sheet: 'gpx', startOpt: 'exact' }), openLink: () => this.go({ sheet: 'link', startOpt: 'exact' }),
+      closeSheet: () => this.go({ sheet: null }),
+      optExact: () => this.go({ startOpt: 'exact', live: S.liveExact }), optNear: () => this.go({ startOpt: 'nearby', live: S.liveMoved }),
+      confirmExport: () => { const k = st.sheet; this.setState({ sheet: null, preset: '' }); this.toast(k === 'gpx' ? S.gpxDone : S.linkCopied); },
+      editStart: () => this.go({ screen: 'start', editing: true, pinMode: false, startSet: true, resState: 'ok', sheet: null }),
+      editSettings: () => this.go({ screen: 'shape', sheet: null }),
+      newRoute: () => this.setState(this.base()),
+      changeDistance: () => this.go({ screen: 'distance' }),
+      tryOther: () => this.go({ screen: 'proposals', sel: (st.sel + 1) % 3, resState: 'ok' })
+    };
+
+    // dev menu
+    const D = [['Start', [['p_start', '1 · First visit'], ['p_gps', '1a · Location denied'], ['p_nf', '1b · Address not found'], ['p_pin', '1c · Pin placement'], ['p_set', '1d · Start confirmed'], ['p_edit', '1d · Edit start arrival']]],
+      ['Shape', [['p_shape', '2 · Shape'], ['p_typed', '2a · Typed text error'], ['p_nomatch', '2b · No shape match']]],
+      ['Distance', [['p_dist', '3 · Distance'], ['p_more', '3 · More options open']]],
+      ['Proposals and routing', [['p_prop', '4 · Three proposals'], ['p_route', '5 · Routing in progress']]],
+      ['Result', [['p_ok', '6a · Success'], ['p_ovl', '6a · Ideal shape shown'], ['p_off', '6b · Outside margin'], ['p_water', '6c · No route found'], ['p_err', '6d · Service error'], ['p_offline', '6d · Offline']]],
+      ['Export', [['p_ex', '6e · Exact start'], ['p_near', '6e · Move start nearby'], ['p_done', '6e · Export confirmed']]],
+      ['Shared link', [['p_link', '7 · Shared-link entry']]]];
+    const dev = [];
+    D.forEach(g => {
+      dev.push({ isHead: true, isBtn: false, label: g[0] });
+      g[1].forEach(it => dev.push({ isHead: false, isBtn: true, label: it[1], cls: 'dv' + (st.preset === it[0] ? ' on' : ''), on: st.preset === it[0] ? 'true' : 'false', go: () => this.preset(it[0]) }));
+    });
+    return { m, s, f, v, h, dev };
+  }
+}
+</script>
+</body>
+</html>
