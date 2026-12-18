@@ -489,6 +489,146 @@ var RIS = (function () {
   }
   function closer(a, b, targetM) { return !b || Math.abs(a - targetM) < Math.abs(b - targetM); }
 
+  // ---- the search loop (kept out of the page so the benchmark runs exactly what the app runs). The only outside call is
+  // opts.fetchRoute(waypoints) -> Promise of parseRoute's result (or null for an unusable answer). Other options: start, shapeId, targetM,
+  // customRing, isCancelled() -> bool, onTry(n), tolerance, maxTries.
+  // Resolves to { cancelled: true } or { best: { route, plan } | null, tries, requests }. Rejects only when nothing usable was found.
+  function searchRoute(opts) {
+    var tol = opts.tolerance === undefined ? TOLERANCE : opts.tolerance, maxTries = opts.maxTries || MAX_TRIES;
+    var best = null, scale = DETOUR_GUESS, hist = [], tryN = 1, requests = 0;
+    function cancelled() { return !!(opts.isCancelled && opts.isCancelled()); }
+    function result() { return { best: best, tries: tryN, requests: requests }; }
+    function attempt() {
+      var plan = buildPlan(opts.start, opts.shapeId, opts.targetM, scale, opts.customRing || null);
+      requests++;
+      return opts.fetchRoute(plan.waypoints).then(function (r) {
+        if (cancelled()) return { cancelled: true };
+        if (!r) return result(); // unusable answer: keep the closest route so far, if any
+        r = cleanRoute(r, plan); // drop accidental out-and-back detours, measure what is really drawn
+        if (closer(r.distanceM, best && best.route.distanceM, opts.targetM)) best = { route: r, plan: plan };
+        if (withinTolerance(r.distanceM, opts.targetM, tol) || tryN >= maxTries) return result();
+        hist.push({ scale: scale, m: r.distanceM }); scale = nextScaleFromHistory(hist, opts.targetM); tryN++;
+        if (opts.onTry) opts.onTry(tryN);
+        return attempt();
+      });
+    }
+    return attempt().catch(function (err) {
+      if (cancelled()) return { cancelled: true };
+      if (best) return result(); // keep the closest route found so far
+      throw err;
+    });
+  }
+
+  // ---- shape match (M8): how much does the route look like the ideal shape? All in metres (x east, y north), no DOM.
+  // The ideal is a list of strokes { pts: [{x,y}], closed: bool }; the route is a loop given as [{x,y}]. See docs/PRD.md 16.3.
+  // The 0-100 number is calibrated on 12 routes the owner rated by eye (18 Dec 2026): about 75 and up looked good, 50 to 75 okay, below 50 bad.
+  // The ordering of the ratings did not depend on how C, T and S are weighted, only on the size normalisation; zeroAtError sets the scale.
+  var MATCH = { stepM: 25, shiftMax: 0.10, retraceTolM: 8, retraceMinArcM: 100, retraceCap: 0.10, strayTrim: 0.10, strayWeight: 0.5, zeroAtError: 0.07 };
+  function distPointSegment(p, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    var t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  }
+  // Nearest point on a polyline (open, or closed when closed is true): { d, x, y }.
+  function nearestOnPolyline(p, pts, closed) {
+    var best = { d: Infinity, x: p.x, y: p.y }, n = pts.length, last = closed ? n : n - 1;
+    if (n === 1) return { d: Math.hypot(p.x - pts[0].x, p.y - pts[0].y), x: pts[0].x, y: pts[0].y };
+    for (var i = 0; i < last; i++) {
+      var a = pts[i], b = pts[(i + 1) % n], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      var t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      var x = a.x + dx * t, y = a.y + dy * t, d = Math.hypot(p.x - x, p.y - y);
+      if (d < best.d) best = { d: d, x: x, y: y };
+    }
+    return best;
+  }
+  // Equally spaced points along a polyline, ends included (open), or without the repeated start (closed).
+  function sampleStroke(pts, closed, stepM) {
+    var p = closed && pts.length > 1 ? pts.concat([pts[0]]) : pts.slice();
+    if (p.length < 2) return p.map(function (q) { return { x: q.x, y: q.y }; });
+    var cum = [0], i;
+    for (i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y));
+    var total = cum[cum.length - 1];
+    if (total === 0) return [{ x: p[0].x, y: p[0].y }];
+    var n = Math.max(1, Math.round(total / stepM)), out = [], seg = 0;
+    for (var k = 0; k <= n; k++) {
+      var d = total * k / n;
+      while (seg < p.length - 2 && cum[seg + 1] < d) seg++;
+      var l = cum[seg + 1] - cum[seg], f = l === 0 ? 0 : (d - cum[seg]) / l;
+      out.push({ x: p[seg].x + (p[seg + 1].x - p[seg].x) * f, y: p[seg].y + (p[seg + 1].y - p[seg].y) * f });
+    }
+    if (closed) out.pop();
+    return out;
+  }
+  function percentile(sortedAsc, q) {
+    if (!sortedAsc.length) return 0;
+    return sortedAsc[Math.min(sortedAsc.length - 1, Math.max(0, Math.ceil(q * sortedAsc.length) - 1))];
+  }
+  function mean(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : 0; }
+  // Which route samples run along a piece of route that is run a second time (an out-and-back)? The route is a loop, so arc distance is cyclic.
+  function retracedFlags(samples, stepActual, tolM, minArcM) {
+    var n = samples.length, total = stepActual * n, flags = [], i, j;
+    for (i = 0; i < n; i++) {
+      var hit = false;
+      for (j = 0; j < n && !hit; j++) {
+        var arc = Math.abs(i - j) * stepActual; arc = Math.min(arc, total - arc);
+        if (arc > minArcM && Math.hypot(samples[i].x - samples[j].x, samples[i].y - samples[j].y) <= tolM) hit = true;
+      }
+      flags.push(hit);
+    }
+    return flags;
+  }
+  // Score one route against one ideal. Returns metres for C (coverage), S (stray), T (tail of coverage), E as a fraction of the shape's
+  // diagonal, the provisional 0-100 match, the shift that was applied to the ideal, and the share of the route that is retraced.
+  function shapeScore(strokes, route, opts) {
+    var o = Object.assign({}, MATCH, opts || {});
+    var all = [], si;
+    strokes.forEach(function (s) { all = all.concat(s.pts); });
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    all.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    var diag = Math.hypot(x1 - x0, y1 - y0);
+    if (!(diag > 0) || route.length < 2) return { ok: false };
+    var idealSamples = [];
+    strokes.forEach(function (s) { idealSamples = idealSamples.concat(sampleStroke(s.pts, s.closed, o.stepM)); });
+    var rs = sampleStroke(route, false, o.stepM), stepActual = Math.max(1e-9, polyXYLength(route) / Math.max(1, rs.length - 1));
+    var flags = retracedFlags(rs, stepActual, o.retraceTolM, o.retraceMinArcM);
+    // shift: a recognisable shape drawn a little to one side is still the shape. Move the ideal by the mean offset to the nearest route
+    // points, a few rounds, but never by more than shiftMax of the shape size.
+    var shift = { x: 0, y: 0 }, it, k;
+    for (it = 0; it < 6; it++) {
+      var sx = 0, sy = 0;
+      for (k = 0; k < idealSamples.length; k++) {
+        var q = { x: idealSamples[k].x + shift.x, y: idealSamples[k].y + shift.y }, nr = nearestOnPolyline(q, route, false);
+        sx += nr.x - q.x; sy += nr.y - q.y;
+      }
+      shift = { x: shift.x + sx / idealSamples.length, y: shift.y + sy / idealSamples.length };
+      var len = Math.hypot(shift.x, shift.y), cap = o.shiftMax * diag;
+      if (len > cap) shift = { x: shift.x * cap / len, y: shift.y * cap / len };
+    }
+    var movedStrokes = strokes.map(function (s) { return { closed: s.closed, pts: s.pts.map(function (p) { return { x: p.x + shift.x, y: p.y + shift.y }; }) }; });
+    var cov = idealSamples.map(function (p) { return nearestOnPolyline({ x: p.x + shift.x, y: p.y + shift.y }, route, false).d; });
+    var dStray = rs.map(function (p) {
+      var best = Infinity; for (si = 0; si < movedStrokes.length; si++) best = Math.min(best, nearestOnPolyline(p, movedStrokes[si].pts, movedStrokes[si].closed).d);
+      return best;
+    });
+    // retraced pieces are free, up to retraceCap of the route (the ones farthest from the ideal are forgiven first)
+    var retraced = [], kept = [];
+    dStray.forEach(function (d, i) { if (flags[i]) retraced.push(d); else kept.push(d); });
+    retraced.sort(function (a, b) { return b - a; });
+    var free = Math.floor(o.retraceCap * rs.length);
+    retraced.slice(free).forEach(function (d) { kept.push(d); });
+    kept.sort(function (a, b) { return a - b; });
+    kept = kept.slice(0, Math.ceil((1 - o.strayTrim) * kept.length)); // ignore the worst strayTrim of what is left
+    var C = mean(cov), S = mean(kept), T = percentile(cov.slice().sort(function (a, b) { return a - b; }), 0.9);
+    var E = (C + T + o.strayWeight * S) / (2 + o.strayWeight) / diag;
+    return { ok: true, C: C, S: S, T: T, E: E, match: Math.max(0, Math.min(100, 100 * (1 - E / o.zeroAtError))), diag: diag, shift: shift, retracedFrac: retraced.length / rs.length };
+  }
+  function polyXYLength(pts) { var s = 0; for (var i = 1; i < pts.length; i++) s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return s; }
+  // The ideal outline of a plan (lat/lon, closed by repeating the first point) as strokes in metres around origin.
+  function idealStrokes(origin, plan) {
+    return [{ closed: true, pts: plan.ideal.slice(0, plan.ideal.length - 1).map(function (p) { return toXY(origin, p); }) }];
+  }
+  function routeToXY(origin, line) { return line.map(function (p) { return toXY(origin, p); }); }
+
   // ---- routing service (OSRM, foot profile). Coordinates only.
   var ROUTE_BASE = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/';
   var ROUTE_MIN_GAP_MS = 1100; // service policy: one request per second at most
@@ -509,7 +649,8 @@ var RIS = (function () {
     return { distanceM: r.distance, line: line };
   }
 
-  return { TOLERANCE: TOLERANCE, MAX_TRIES: MAX_TRIES, deviation: deviation, withinTolerance: withinTolerance, nextScale: nextScale, nextScaleFromHistory: nextScaleFromHistory, closer: closer,
+  return { searchRoute: searchRoute, shapeScore: shapeScore, sampleStroke: sampleStroke, idealStrokes: idealStrokes, routeToXY: routeToXY, MATCH: MATCH,
+    TOLERANCE: TOLERANCE, MAX_TRIES: MAX_TRIES, deviation: deviation, withinTolerance: withinTolerance, nextScale: nextScale, nextScaleFromHistory: nextScaleFromHistory, closer: closer,
     MAX_DRAW_POINTS: MAX_DRAW_POINTS, validateDrawing: validateDrawing, drawingToRing: drawingToRing, nearestOnRing: nearestOnRing, toXY: toXY, ringShift: shift,
     MIN_KM: MIN_KM, MAX_KM: MAX_KM, STEP_KM: STEP_KM, DETOUR_GUESS: DETOUR_GUESS, SHAPES: SHAPES, SHAPE_IDS: SHAPE_IDS, shapeById: shapeById, cornerWaypoints: cornerWaypoints, buildPlan: buildPlan, ROUTE_MIN_GAP_MS: ROUTE_MIN_GAP_MS,
     parseDistanceKm: parseDistanceKm, stepKm: stepKm, formatKm: formatKm, ringLengthM: ringLengthM,
@@ -787,30 +928,22 @@ var RIS = (function () {
     if (S.busy || !S.start) return;
     var km = readDist(); if (km === null) return;
     if (navigator.onLine === false) { S.distMsg = 'offline'; render(); return; }
-    var target = km * 1000, token = ++routeToken, best = null, scale = RIS.DETOUR_GUESS, hist = [];
+    var target = km * 1000, token = ++routeToken;
     S.busy = true; S.distMsg = ''; S.tryN = 1; render(); say(t('planning'));
-    function finish() {
+    RIS.searchRoute({
+      start: S.start, shapeId: S.shape, targetM: target, customRing: S.shape === 'custom' ? RIS.drawingToRing(S.draw, S.start) : null,
+      fetchRoute: requestRoute, isCancelled: function () { return token !== routeToken; },
+      onTry: function (n) { S.tryN = n; render(); say(t('improving', { n: n, max: RIS.MAX_TRIES })); }
+    }).then(function (res) {
+      if (res.cancelled) return;
+      var best = res.best;
       S.busy = false;
       if (!best) { S.distMsg = 'noRoute'; render(); say(t('noRoute')); return; }
       S.routeShapeId = S.shape; S.route = best.route; S.dev = RIS.deviation(best.route.distanceM, target); S.mode = 'route';
       drawRoute(best.plan, best.route.line); render(); say(t('liveRoute', { km: RIS.formatKm(best.route.distanceM) }));
-    }
-    function attempt() {
-      var plan = RIS.buildPlan(S.start, S.shape, target, scale, S.shape === 'custom' ? RIS.drawingToRing(S.draw, S.start) : null);
-      return requestRoute(plan.waypoints).then(function (r) {
-        if (token !== routeToken) return;
-        if (!r) { finish(); return; } // unusable answer: keep the closest route so far, if any
-        r = RIS.cleanRoute(r, plan); // drop accidental out-and-back detours, measure what is really drawn
-        if (RIS.closer(r.distanceM, best && best.route.distanceM, target)) best = { route: r, plan: plan };
-        if (RIS.withinTolerance(r.distanceM, target, RIS.TOLERANCE) || S.tryN >= RIS.MAX_TRIES) { finish(); return; }
-        hist.push({ scale: scale, m: r.distanceM }); scale = RIS.nextScaleFromHistory(hist, target); S.tryN++; render(); say(t('improving', { n: S.tryN, max: RIS.MAX_TRIES }));
-        return attempt();
-      });
-    }
-    attempt().catch(function (err) {
+    }).catch(function (err) {
       if (token !== routeToken) return;
       console.error('[RunInShape] route request failed:', err);
-      if (best) { finish(); return; } // keep the closest route found so far
       S.busy = false; S.distMsg = navigator.onLine === false ? 'offline' : 'routeErr'; render(); say(t(S.distMsg));
     });
   }

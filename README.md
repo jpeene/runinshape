@@ -26,6 +26,18 @@ The shape, waypoint, loop-closure, distance and route clean-up logic is plain fu
 node tests/logic.test.js
 ```
 
+## Benchmark
+
+`tests/benchmark.js` runs the real route search on a fixed set of places, shapes and distances (`tests/benchmark.cases.json`) and scores each route with the shape-match metric (`docs/PRD.md` 16.3). Router answers are recorded in `tests/fixtures/routes.json`, so a run needs no network:
+
+```powershell
+node tests/benchmark.js                      # replay recorded answers, print the table
+node tests/benchmark.js --live               # ask the public router for answers not recorded yet (1 request per 1.1 s)
+node tests/benchmark.js --out=tests/baseline/name.json --gallery=tests/out/gallery.html
+```
+
+`tests/baseline/m8-current-build.json` holds the numbers of the build before the round-2 changes. The 0-100 shape match is calibrated on 12 routes you rated by eye (`tests/baseline/calibration-2026-12-18.txt`): about 75 and up looked good, 50 to 75 okay, below 50 bad. `--calibrate=tests/out/calibrate.html` makes a fresh rating page.
+
 ## External services
 
 Only coordinates and address text are sent. No keys are used.
@@ -48,6 +60,7 @@ Routes are shortest paths through waypoints on a real street network, so shapes 
 |---|---|
 | `index.html` | The whole app |
 | `tests/logic.test.js` | Logic tests |
+| `tests/benchmark.js`, `tests/benchmark.cases.json`, `tests/fixtures/`, `tests/baseline/` | Benchmark, its case list, recorded router answers, saved results |
 | `docs/` | Product brief and routing-service spike |
 | `design/` | Clickable sketch prototype |
 | `.claude/serve.js`, `.claude/launch.json` | Tiny local static server for previewing |

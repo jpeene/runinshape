@@ -398,4 +398,99 @@ test('buildPlan gives tip positions and a keep distance; star has 5 tips, all on
   assert.strictEqual(RIS.buildPlan(start, 'square', 10000, 0.7).sharp.length, 0);
 });
 
-console.log('\n' + passed + ' passed' + (process.exitCode ? ', some FAILED' : ''));
+// ---- shape match (M8)
+const M8SQ = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }];
+const sqStrokes = () => [{ closed: true, pts: M8SQ.map((p) => ({ x: p.x, y: p.y })) }];
+const dense = (pts) => RIS.sampleStroke(pts, true, 5).concat([{ x: pts[0].x, y: pts[0].y }]); // the outline as a loop, starting and ending at pts[0]
+const moved = (pts, dx, dy) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+
+test('sampleStroke: a closed 1000 m square gives about one point per 25 m, evenly spaced, without repeating the start', () => {
+  const s = RIS.sampleStroke(M8SQ, true, 25);
+  assert.strictEqual(s.length, 160);
+  for (let i = 0; i < s.length; i++) { const a = s[i], b = s[(i + 1) % s.length]; near(Math.hypot(b.x - a.x, b.y - a.y), 25, 0.01, 'gap ' + i); }
+});
+test('sampleStroke: an open line keeps both ends', () => {
+  const s = RIS.sampleStroke([{ x: 0, y: 0 }, { x: 100, y: 0 }], false, 25);
+  same(s[0], { x: 0, y: 0 }); same(s[s.length - 1], { x: 100, y: 0 }); assert.strictEqual(s.length, 5);
+});
+test('shapeScore: a route on the outline scores (almost) 100 and has no coverage or stray error', () => {
+  const r = RIS.shapeScore(sqStrokes(), dense(M8SQ));
+  assert(r.ok && r.match > 99, 'match ' + r.match); near(r.C, 0, 1); near(r.S, 0, 1); assert(r.E < 0.001);
+});
+test('shapeScore: a route drawn a little to one side still scores high, because the ideal may shift by up to 10% of its size', () => {
+  const r = RIS.shapeScore(sqStrokes(), dense(moved(M8SQ, 30, 20)));
+  assert(r.match > 95, 'match ' + r.match); near(r.shift.x, 30, 3); near(r.shift.y, 20, 3);
+});
+test('shapeScore: a route drawn far to one side (beyond the shift limit) scores low', () => {
+  const r = RIS.shapeScore(sqStrokes(), dense(moved(M8SQ, 400, 0)));
+  assert(r.match < 20, 'match ' + r.match); near(Math.hypot(r.shift.x, r.shift.y), 0.1 * r.diag, 1, 'shift is capped');
+});
+test('shapeScore: a route that leaves out half of the shape scores low', () => {
+  const route = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 0 }].reduce((acc, p, i, a) => i ? acc.concat(RIS.sampleStroke([a[i - 1], p], false, 5).slice(1)) : [p], []);
+  const r = RIS.shapeScore(sqStrokes(), route), full = RIS.shapeScore(sqStrokes(), dense(M8SQ));
+  assert(r.match < 60 && r.match < full.match - 30, 'match ' + r.match);
+  assert(r.T > r.C, 'the tail picks up the missing part');
+});
+const loopWith = (detour) => { // the square loop, with a detour added at the start (0,0)
+  const sq = RIS.sampleStroke(M8SQ, true, 5).concat([{ x: 0, y: 0 }]), out = [];
+  detour.forEach((p, i) => { out.push(...(i ? RIS.sampleStroke([detour[i - 1], p], false, 5).slice(1) : [p])); });
+  return sq.concat(out.slice(1));
+};
+test('shapeScore: a short line out to the start and back (an out-and-back) costs next to nothing', () => {
+  const perfect = RIS.shapeScore(sqStrokes(), dense(M8SQ)), spur = RIS.shapeScore(sqStrokes(), loopWith([{ x: 0, y: 0 }, { x: -100, y: -100 }, { x: 0, y: 0 }]));
+  assert(spur.match > perfect.match - 4, 'spur ' + spur.match + ' perfect ' + perfect.match);
+  assert(spur.retracedFrac > 0.03, 'retraced share is reported: ' + spur.retracedFrac);
+});
+test('shapeScore: a detour that is not retraced (a loop out and back by another way) is punished more than an out-and-back of the same size', () => {
+  const spur = RIS.shapeScore(sqStrokes(), loopWith([{ x: 0, y: 0 }, { x: -250, y: -250 }, { x: 0, y: 0 }]));
+  const loop = RIS.shapeScore(sqStrokes(), loopWith([{ x: 0, y: 0 }, { x: -250, y: -100 }, { x: -250, y: -250 }, { x: -100, y: -250 }, { x: 0, y: 0 }]));
+  assert(loop.match < spur.match - 0.5, 'loop ' + loop.match + ' spur ' + spur.match);
+});
+test('shapeScore: out-and-back is only free up to the cap; a very long one is counted', () => {
+  const short = RIS.shapeScore(sqStrokes(), loopWith([{ x: 0, y: 0 }, { x: -150, y: -150 }, { x: 0, y: 0 }]));
+  const long = RIS.shapeScore(sqStrokes(), loopWith([{ x: 0, y: 0 }, { x: -1200, y: -1200 }, { x: 0, y: 0 }]));
+  assert(long.match < short.match - 10, 'long ' + long.match + ' short ' + short.match);
+});
+test('shapeScore: rejects an empty ideal or a one-point route', () => {
+  assert.strictEqual(RIS.shapeScore([{ closed: true, pts: [{ x: 1, y: 1 }] }], dense(M8SQ)).ok, false);
+  assert.strictEqual(RIS.shapeScore(sqStrokes(), [{ x: 0, y: 0 }]).ok, false);
+});
+test('idealStrokes + routeToXY: a plan routed exactly along its own outline scores 100', () => {
+  const start = { lat: 52.0907, lon: 5.1214 }, plan = RIS.buildPlan(start, 'heart', 10000, 0.7);
+  const line = RIS.sampleStroke(RIS.idealStrokes(start, plan)[0].pts, true, 10); line.push(line[0]);
+  const r = RIS.shapeScore(RIS.idealStrokes(start, plan), line);
+  assert(r.ok && r.match > 99, 'match ' + r.match);
+  const viaLatLon = RIS.routeToXY(start, plan.ideal); near(viaLatLon[0].x, 0, 0.01);
+});
+
+// ---- the search loop, with a pretend router that returns the waypoints themselves, 1.3 times as long
+const pending = [];
+function testAsync(name, fn) {
+  pending.push(fn().then(() => { passed++; console.log('ok   ' + name); }, (e) => { console.log('FAIL ' + name + '\n     ' + e.message); process.exitCode = 1; }));
+}
+const M8START = { lat: 52.0907, lon: 5.1214 };
+const fakeRouter = (factor) => (wps) => Promise.resolve({ distanceM: RIS.polylineLengthM(wps) * factor, line: wps });
+testAsync('searchRoute finds a distance within the tolerance and counts its requests', async () => {
+  const res = await RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: fakeRouter(1.3) });
+  assert(res.best && RIS.withinTolerance(res.best.route.distanceM, 10000, RIS.TOLERANCE), 'distance ' + (res.best && res.best.route.distanceM));
+  assert(res.requests >= 1 && res.requests <= RIS.MAX_TRIES && res.requests === res.tries);
+});
+testAsync('searchRoute reports progress with onTry and never exceeds maxTries', async () => {
+  const seen = []; let calls = 0;
+  const res = await RIS.searchRoute({ start: M8START, shapeId: 'heart', targetM: 10000, maxTries: 3, fetchRoute: (w) => { calls++; return fakeRouter(1)(w).then((r) => Object.assign(r, { distanceM: r.distanceM * (1 + 0.5 * (calls % 2 ? 1 : -1)) })); }, onTry: (n) => seen.push(n) });
+  assert(res.requests <= 3 && calls <= 3, 'requests ' + res.requests); assert(seen.every((n, i) => n === i + 2));
+});
+testAsync('searchRoute stops at once when cancelled', async () => {
+  const res = await RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: fakeRouter(1.3), isCancelled: () => true });
+  assert.strictEqual(res.cancelled, true);
+});
+testAsync('searchRoute: an unusable answer with nothing found yet gives best = null; a later failure keeps the closest route', async () => {
+  const none = await RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: () => Promise.resolve(null) });
+  assert.strictEqual(none.best, null);
+  let n = 0;
+  const kept = await RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: (w) => (++n === 1 ? fakeRouter(2)(w) : Promise.reject(new Error('boom'))) });
+  assert(kept.best, 'the first route is kept');
+  await assert.rejects(RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: () => Promise.reject(new Error('boom')) }), /boom/);
+});
+
+Promise.all(pending).then(() => console.log('\n' + passed + ' passed' + (process.exitCode ? ', some FAILED' : '')));

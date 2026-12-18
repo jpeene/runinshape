@@ -1,0 +1,16 @@
+Calibration ratings, rated by the owner by eye on 18 Dec 2026 (route | place | match on the OLD scale | rating).
+Note: the page may have shown the dotted ideal shape while rating (a bug fixed afterwards), so these are ratings of "does it look like the shape".
+The old scale was 100 * (1 - E / 0.10); the scale now in index.html is 100 * (1 - E / 0.07). Re-check this file when the shapes or the metric change.
+
+1. s27 | amsterdam-vondelpark 5 km | real 4.88 km | match 51.1 | bad
+2. star | utrecht-dom 10 km | real 10.15 km | match 79.2 | okay
+3. s27 | amsterdam-westerkerk 15 km | real 15.01 km | match 74.8 | okay
+4. square | amsterdam-westerkerk 10 km | real 10.13 km | match 55.4 | bad
+5. heart | almere-centrum 10 km | real 10.42 km | match 80.1 | okay
+6. square | amsterdam-vondelpark 15 km | real 14.6 km | match 85.8 | good
+7. star | almere-centrum 5 km | real 4.71 km | match 67.3 | bad
+8. s27 | utrecht-dom 15 km | real 15.71 km | match 65.5 | bad
+9. star | rotterdam-centraal 10 km | real 10.28 km | match 84.4 | good
+10. heart | almere-centrum 5 km | real 4.71 km | match 64.5 | okay
+11. square | utrecht-dom 10 km | real 9.63 km | match 67.6 | good
+12. heart | utrecht-dom 15 km | real 14.94 km | match 88 | good

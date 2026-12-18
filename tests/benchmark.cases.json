@@ -1,0 +1,12 @@
+{
+  "note": "Fixed benchmark set (docs/PRD.md 16.8). Public landmarks only, coordinates approximate; none is a private address. Changing this file changes what the baseline means, so re-record the baseline when you do.",
+  "places": [
+    { "id": "utrecht-dom", "name": "Utrecht, Domtoren (old centre)", "lat": 52.0907, "lon": 5.1214 },
+    { "id": "amsterdam-westerkerk", "name": "Amsterdam, Westerkerk (canal belt)", "lat": 52.3743, "lon": 4.8838 },
+    { "id": "almere-centrum", "name": "Almere centre (planned grid)", "lat": 52.3718, "lon": 5.2186 },
+    { "id": "rotterdam-centraal", "name": "Rotterdam Centraal (station area)", "lat": 51.9244, "lon": 4.469 },
+    { "id": "amsterdam-vondelpark", "name": "Amsterdam, Vondelpark west (park edge)", "lat": 52.3579, "lon": 4.8686 }
+  ],
+  "shapes": ["square", "s27", "heart", "star"],
+  "distancesKm": [5, 10, 15]
+}

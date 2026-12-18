@@ -9,3 +9,7 @@ ontwerpbrief.md
 node_modules/
 .env*
 *.log
+
+# Benchmark scratch output (gallery pages, run logs); recorded router answers and baselines in tests/fixtures and tests/baseline are kept
+tests/out/
+tests/out-baseline.*
