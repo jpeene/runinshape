@@ -34,7 +34,10 @@ node tests/logic.test.js
 node tests/benchmark.js                      # replay recorded answers, print the table
 node tests/benchmark.js --live               # ask the public router for answers not recorded yet (1 request per 1.1 s)
 node tests/benchmark.js --out=tests/baseline/name.json --gallery=tests/out/gallery.html
+node tests/benchmark.js --algo=v2 --live --budget=30 --vs=tests/baseline/m8-current-build.json   # the shape search (free rotation, 20% margin), compared with the old build
 ```
+
+`--algo=v2` records its router answers in `tests/fixtures/routes-v2.json` and only reads `routes.json`. `--keepnorth` keeps the shape upright. Use `--only=` or `--pick=` for a small run: every live case costs about 10 to 15 requests to the public router.
 
 `tests/baseline/m8-current-build.json` holds the numbers of the build before the round-2 changes. The 0-100 shape match is calibrated on 12 routes you rated by eye (`tests/baseline/calibration-2026-12-18.txt`): about 75 and up looked good, 50 to 75 okay, below 50 bad. `--calibrate=tests/out/calibrate.html` makes a fresh rating page.
 

@@ -60,6 +60,7 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
 .nudge .btn{padding:0}.nudge .mid{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#4A4A4A}
 .leaflet-container{font-family:inherit}
 .stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}.stepper .btn{padding:0}.stepper .inp{padding:0 10px;text-align:center;font-size:24px;font-weight:800}
+.keepnorth{display:flex;gap:12px;align-items:flex-start;margin-top:16px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer}.keepnorth input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#1B1B1B}.keepnorth small{display:block;font-weight:400;font-size:14px;margin-top:2px}
 .chips{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .chip{min-height:44px;min-width:56px;padding:0 14px;border-radius:22px;border:2px solid #1B1B1B;background:#fff;font-size:16px;font-weight:700}
 .chip[aria-pressed="true"]{background:#1B1B1B;color:#fff}
@@ -70,6 +71,12 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
 .shp{font-size:13px!important}
 .shp .pv{display:block;width:100%}
 .shp .chk svg{width:14px;height:14px}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.opt{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:44px;padding:6px 4px;border:2px solid #8A8A8A;border-radius:12px;background:#fff;font-size:13px;font-weight:700;line-height:1.25}
+.opt svg{width:100%;height:74px}
+.opt small{font-size:12px;font-weight:400}
+.opt[aria-pressed="true"]{border:3px solid #1B1B1B;padding:5px 3px;background:#F4F3EE}
+.opt.far{border-style:dashed}
 .drawrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 .shp[aria-pressed="true"]{border:3px solid #1B1B1B;padding:7px 3px 5px;background:#F4F3EE}
 .shp .chk{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#1B1B1B;color:#fff;display:none;align-items:center;justify-content:center}
@@ -141,6 +148,7 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
         </div>
         <div class="chips" id="chips"></div>
         <p id="distHelp" style="margin:8px 0 0;font-size:14px" data-s="distHelp"></p>
+        <label class="keepnorth" for="keepNorth"><input type="checkbox" id="keepNorth"><span><span data-s="keepNorth"></span><small data-s="keepNorthHelp"></small></span></label>
         <div class="msg" id="distMsg" role="alert" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg><span id="distMsgText"></span></div>
       </div>
 
@@ -160,6 +168,9 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
         <p style="margin-top:10px;margin-bottom:2px" id="routeShape"></p>
         <p style="margin-bottom:4px" id="routeTarget"></p>
         <p style="font-weight:700;color:#1B1B1B" id="routeDev"></p>
+        <p style="margin-bottom:4px" id="routeMatch"></p>
+        <p style="margin-bottom:4px" id="routeTurn" hidden></p>
+        <div id="optsWrap" hidden><div class="lbl" id="optsLbl" data-s="optionsLabel"></div><div class="opts" id="opts" role="group" aria-labelledby="optsLbl"></div><p style="margin:8px 0 0;font-size:14px" data-s="optionsHelp"></p></div>
         <p style="font-size:14px" data-s="routeNote"></p>
       </div>
     </div>
@@ -169,6 +180,7 @@ label.lbl{display:block;margin:16px 0 6px;font-size:15px;font-weight:700}
       <button class="btn pri" id="btnShape" data-s="chooseShape"></button>
       <button class="btn pri" id="btnDrawDone" data-s="drawDone" hidden></button>
       <button class="btn pri" id="btnMake" data-s="makeRoute" hidden></button>
+      <button class="link" id="btnStop" data-s="stopBest" hidden></button>
       <button class="link" id="btnChange" data-s="changeDist" hidden></button>
     </div>
   </section>
@@ -213,6 +225,12 @@ var RIS = (function () {
     noRoute: "We can't find a walking route here. Try another start or distance.",
     routeErr: "Sorry, we can't plan a route right now. Try again in a minute.",
     liveRoute: 'Route ready: {km}.', improving: 'Improving distance… {n} of {max}',
+    searching: 'Looking for the best fit… {n} tried', stopBest: 'Stop and use the best so far', liveBest: 'Best so far: {match} of 100.',
+    optionsLabel: 'Options we found', optionsHelp: 'Pick the one that looks best to you. A dashed frame means the distance is outside the allowed range.',
+    optionName: 'Option {n}: match {match} of 100, {km}, {pct}% from your target', optionLive: 'Option {n} selected: {km}.', optOff: '{pct}% off', optBest: 'suggested',
+    keepNorth: 'Keep the shape upright', keepNorthHelp: 'Off: we may turn the shape a little to fit the streets here. On: it always stays upright.',
+    routeMatch: 'Shape match: {n} of 100 ({word}).', matchGood: 'good', matchOkay: 'okay', matchRough: 'rough', routeTurn: 'We turned the shape {deg}° to fit the streets.',
+    devMargin: '{pct}% from your target. Up to {max}% is allowed so the shape stays recognisable.',
     devWithin: 'Within {pct}% of your target.', devOff: '{pct}% from your target. This is the closest we found here.',
     liveStartSet: 'Start set: {label}.', livePinMode: 'Pin mode. Move the map until the cross sits on your start.',
     liveResults: '{count} results.', liveSearching: 'Searching…'
@@ -351,11 +369,25 @@ var RIS = (function () {
   var TWO_SEVEN = [[6, 9], [6, 10], [0, 10], [0, 8], [4, 8], [4, 6], [0, 6], [0, 0], [6, 0], [6, 2], [2, 2], [2, 4], [6, 4],
     [6, 9], [8, 9], [8, 10], [14, 10], [14, 0], [12, 0], [12, 8], [8, 8], [8, 9]];
   var SHAPES = {
-    square: { key: 'shSquare', corners: true, n: 16, ring: shift(pts([[0.5, 0], [1, 0], [1, 1], [0, 1], [0, 0]])) },
-    s27: { key: 'sh27', corners: true, n: 30, ring: shift(pts(TWO_SEVEN)) },
-    heart: { key: 'shHeart', corners: false, n: 28, ring: shift(heart) },
-    star: { key: 'shStar', corners: true, n: 20, ring: shift(star) }
+    // rot: the angles (degrees, counter-clockwise) the search may turn the shape through, about the start. A square looks the same every 90
+    // degrees and a star every 72, so one turn of symmetry is enough; a heart or text must stay roughly upright.
+    square: { key: 'shSquare', corners: true, n: 16, ring: shift(pts([[0.5, 0], [1, 0], [1, 1], [0, 1], [0, 0]])), rot: { from: 0, to: 75, step: 15 } },
+    s27: { key: 'sh27', corners: true, n: 30, ring: shift(pts(TWO_SEVEN)), rot: { from: -30, to: 30, step: 10 } },
+    heart: { key: 'shHeart', corners: false, n: 28, ring: shift(heart), rot: { from: -45, to: 45, step: 15 } },
+    star: { key: 'shStar', corners: true, n: 20, ring: shift(star), rot: { from: 0, to: 60, step: 12 } }
   };
+  var CUSTOM_ROT = { from: -30, to: 30, step: 10 };
+  // Angles to try for a shape, 0 first, then by distance from 0. keepNorth: only 0.
+  function rotationAngles(shapeId, keepNorth) {
+    var r = shapeId === 'custom' ? CUSTOM_ROT : shapeById(shapeId).rot, out = [0];
+    if (keepNorth || !r) return out;
+    for (var a = r.from; a <= r.to + 1e-9; a += r.step) if (Math.abs(a) > 1e-9) out.push(Math.round(a * 1000) / 1000);
+    return out.sort(function (a, b) { return Math.abs(a) - Math.abs(b) || a - b; });
+  }
+  function rotateRing(ring, deg) {
+    var c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+    return ring.map(function (p) { return { x: p.x * c - p.y * s, y: p.x * s + p.y * c }; });
+  }
   var SHAPE_IDS = ['square', 's27', 'heart', 'star'];
   function shapeById(id) { return SHAPES[id] || SHAPES.square; }
   // Every ring vertex, plus extra points so no gap is much longer than ring length / n. Ends on the start (closed).
@@ -370,11 +402,12 @@ var RIS = (function () {
   }
   // Routed paths are longer than the straight outline, so the first guess is smaller than the target.
   var DETOUR_GUESS = 0.7; // measured on real streets after spur clean-up: the final scale is about 0.65 to 0.75
-  function buildPlan(start, shapeId, targetM, scale, customRing) {
+  // angleDeg (optional): turn the outline about the start before scaling.
+  function buildPlan(start, shapeId, targetM, scale, customRing, angleDeg) {
     var sh = shapeId === 'custom' && customRing ? { corners: true, n: CUSTOM_N, ring: customRing } : shapeById(shapeId), f = (targetM * scale) / ringLengthM(sh.ring);
-    var ring = sh.ring.map(function (p) { return { x: p.x * f, y: p.y * f }; });
+    var ring = (angleDeg ? rotateRing(sh.ring, angleDeg) : sh.ring).map(function (p) { return { x: p.x * f, y: p.y * f }; });
     var wp = sh.corners ? cornerWaypoints(ring, sh.n) : resampleRing(ring, sh.n);
-    return { ideal: outlineToLatLon(start, ring.concat([ring[0]])), waypoints: outlineToLatLon(start, wp), unitM: f,
+    return { angle: angleDeg || 0, ideal: outlineToLatLon(start, ring.concat([ring[0]])), waypoints: outlineToLatLon(start, wp), unitM: f,
       sharp: outlineToLatLon(start, sharpVertices(ring, SHARP_TURN_DEG)), keepM: ringLengthM(ring) / sh.n * 0.5 };
   }
 
@@ -519,6 +552,126 @@ var RIS = (function () {
     });
   }
 
+  // The options offered to the user: one candidate per orientation (inside the margin preferred, then the best match), the chosen best first,
+  // then the others best match first, at most max. Each says whether it is inside the margin, so the screen can tell the user.
+  function pickOptions(cands, targetM, margin, best, max) {
+    var byAngle = {};
+    cands.forEach(function (c) {
+      var key = Math.round(c.angle * 10), inM = Math.abs(devOf(c.route.distanceM, targetM)) <= margin + 1e-9, cur = byAngle[key];
+      if (!cur || (inM && !cur.within) || (inM === cur.within && c.match > cur.cand.match)) byAngle[key] = { cand: c, within: inM };
+    });
+    var list = Object.keys(byAngle).map(function (k) { return { cand: byAngle[k].cand, within: byAngle[k].within }; });
+    list = list.filter(function (o) { return !best || o.cand.angle !== best.angle; }).sort(function (a, b) { return b.cand.match - a.cand.match; });
+    if (best) list.unshift({ cand: best, within: Math.abs(devOf(best.route.distanceM, targetM)) <= margin + 1e-9 });
+    return list.slice(0, max || 6).map(function (o) { return { best: o.cand, within: o.within }; });
+  }
+
+  // ---- the shape search (M9). Instead of stopping at the first route whose length is close enough, try several orientations, score every
+  // routed candidate with shapeScore, and keep the best-looking one whose real distance is inside the margin (docs/PRD.md 16.3, 16.4).
+  var MARGIN = 0.20, SCORE_EPS = 2, CALIB_TOL = 0.10, CALIB_TRIES = 3, REFINE_NEAR = 0.05;
+  function devOf(distanceM, targetM) { return (distanceM - targetM) / targetM; }
+  // Selection rule: among candidates inside the margin take the best match; among those within eps points of it, the one closest to the target
+  // distance. If none is inside the margin, the one closest to the target (within: false).
+  function pickBest(cands, targetM, margin, eps) {
+    var ok = cands.filter(function (c) { return Math.abs(devOf(c.route.distanceM, targetM)) <= margin + 1e-9; }), best = null;
+    if (!ok.length) {
+      cands.forEach(function (c) { if (!best || Math.abs(c.route.distanceM - targetM) < Math.abs(best.route.distanceM - targetM)) best = c; });
+      return best ? { best: best, within: false } : null;
+    }
+    var top = Math.max.apply(null, ok.map(function (c) { return c.match; }));
+    ok.forEach(function (c) {
+      if (c.match < top - eps) return;
+      if (!best || Math.abs(c.route.distanceM - targetM) < Math.abs(best.route.distanceM - targetM)) best = c;
+    });
+    return { best: best, within: true };
+  }
+  // Scale that should bring a candidate's distance to the target, damped so one odd answer cannot throw it far.
+  function rescale(scale, distanceM, targetM) { return Math.min(SCALE_MAX, Math.max(SCALE_MIN, scale * Math.min(1.6, Math.max(0.6, targetM / distanceM)))); }
+  // opts: start, shapeId, targetM, customRing, fetchRoute(waypoints) -> Promise(parseRoute result | null), keepNorth, margin, maxRequests, maxMs,
+  // topK, now(), isCancelled() (a newer request replaced this one), shouldStop() (the user pressed stop: keep the best so far),
+  // onProgress({ requests, stage, best }).
+  // Resolves to { cancelled: true } or { best: candidate | null, within, requests, ms, candidates }. Rejects only when nothing usable was found.
+  function searchShape(opts) {
+    var o = { margin: MARGIN, maxRequests: 40, maxMs: 120000, topK: 3, keepNorth: false }, now;
+    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+    now = o.now || Date.now;
+    var t0 = now(), requests = 0, cands = [], stage = 'scale', angles = rotationAngles(o.shapeId, o.keepNorth);
+    function cancelled() { return !!(o.isCancelled && o.isCancelled()); }
+    function stopped() { return cancelled() || !!(o.shouldStop && o.shouldStop()) || requests >= o.maxRequests || now() - t0 >= o.maxMs; }
+    function current() { return pickBest(cands, o.targetM, o.margin, SCORE_EPS); }
+    // Route one orientation at one scale. The spur clean-up is applied, and the route as the router gave it stays a candidate too:
+    // the score decides which of the two looks more like the shape.
+    function evaluate(angle, scale) {
+      var plan = buildPlan(o.start, o.shapeId, o.targetM, scale, o.customRing || null, angle);
+      requests++;
+      return o.fetchRoute(plan.waypoints).then(function (r) {
+        if (cancelled() || !r) return null;
+        var clean = cleanRoute(r, plan), variants = [clean];
+        if (clean.line.length !== r.line.length) variants.push({ distanceM: r.distanceM, line: r.line });
+        var made = variants.map(function (v, i) {
+          var sc = shapeScore(idealStrokes(o.start, plan), routeToXY(o.start, v.line));
+          return { angle: angle, scale: scale, variant: i ? 'raw' : 'clean', route: v, plan: plan, match: sc.ok ? sc.match : 0, score: sc };
+        });
+        made.forEach(function (c) { cands.push(c); });
+        if (o.onProgress) { var cur = current(); o.onProgress({ requests: requests, stage: stage, best: cur ? cur.best : null }); }
+        return made[0];
+      });
+    }
+    function eachSeq(list, fn) { return list.reduce(function (p, x) { return p.then(function () { return stopped() ? null : fn(x); }); }, Promise.resolve()); }
+    // 1. learn the scale: the routed length is some factor longer than the outline, and the factor depends on the streets
+    function calibrate() {
+      var scale = DETOUR_GUESS, hist = [], tries = 0;
+      function step() {
+        return evaluate(0, scale).then(function (c) {
+          if (!c) return false;
+          tries++; hist.push({ scale: scale, m: c.route.distanceM });
+          if (Math.abs(devOf(c.route.distanceM, o.targetM)) <= CALIB_TOL || tries >= CALIB_TRIES || stopped()) return true;
+          scale = nextScaleFromHistory(hist, o.targetM);
+          return step();
+        });
+      }
+      return step();
+    }
+    function cleanOf(c) { return cands.filter(function (x) { return x.angle === c.angle && x.scale === c.scale && x.variant === 'clean'; })[0] || c; }
+    function bestByAngle() { // the best-matching candidate of each tried angle, best first
+      var m = {};
+      cands.forEach(function (c) { if (!m[c.angle] || c.match > m[c.angle].match) m[c.angle] = c; });
+      return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.match - a.match; });
+    }
+    function run() {
+      return calibrate().then(function (ok) {
+        if (!ok || !cands.length) return;
+        var s0 = cleanOf(cands.slice().sort(function (a, b) { return Math.abs(devOf(a.route.distanceM, o.targetM)) - Math.abs(devOf(b.route.distanceM, o.targetM)); })[0]).scale;
+        stage = 'angles';
+        return eachSeq(angles.slice(1), function (a) { return evaluate(a, s0); }).then(function () {
+          stage = 'scale-fit';
+          var top = bestByAngle().slice(0, o.topK);
+          return eachSeq(top, function (c) {
+            var cl = cleanOf(c);
+            if (Math.abs(devOf(cl.route.distanceM, o.targetM)) <= REFINE_NEAR) return null; // already about the right length
+            return evaluate(c.angle, rescale(cl.scale, cl.route.distanceM, o.targetM));
+          });
+        }).then(function () {
+          stage = 'refine';
+          var b = current(), r = o.shapeId === 'custom' ? CUSTOM_ROT : shapeById(o.shapeId).rot;
+          if (!b || o.keepNorth || !r) return;
+          var half = r.step / 2, cl = cleanOf(b.best);
+          return eachSeq([b.best.angle - half, b.best.angle + half], function (a) { return evaluate(a, rescale(cl.scale, cl.route.distanceM, o.targetM)); });
+        });
+      });
+    }
+    return run().then(function () {
+      if (cancelled()) return { cancelled: true };
+      var cur = current();
+      return { best: cur ? cur.best : null, within: cur ? cur.within : false, options: cur ? pickOptions(cands, o.targetM, o.margin, cur.best, o.maxOptions) : [], requests: requests, ms: now() - t0, candidates: cands.length };
+    }, function (err) {
+      if (cancelled()) return { cancelled: true };
+      var cur = current();
+      if (cur) return { best: cur.best, within: cur.within, options: pickOptions(cands, o.targetM, o.margin, cur.best, o.maxOptions), requests: requests, ms: now() - t0, candidates: cands.length };
+      throw err;
+    });
+  }
+
   // ---- shape match (M8): how much does the route look like the ideal shape? All in metres (x east, y north), no DOM.
   // The ideal is a list of strokes { pts: [{x,y}], closed: bool }; the route is a loop given as [{x,y}]. See docs/PRD.md 16.3.
   // The 0-100 number is calibrated on 12 routes the owner rated by eye (18 Dec 2026): about 75 and up looked good, 50 to 75 okay, below 50 bad.
@@ -649,7 +802,8 @@ var RIS = (function () {
     return { distanceM: r.distance, line: line };
   }
 
-  return { searchRoute: searchRoute, shapeScore: shapeScore, sampleStroke: sampleStroke, idealStrokes: idealStrokes, routeToXY: routeToXY, MATCH: MATCH,
+  return { searchShape: searchShape, pickBest: pickBest, pickOptions: pickOptions, rescale: rescale, rotationAngles: rotationAngles, rotateRing: rotateRing, MARGIN: MARGIN, SCORE_EPS: SCORE_EPS,
+    searchRoute: searchRoute, shapeScore: shapeScore, sampleStroke: sampleStroke, idealStrokes: idealStrokes, routeToXY: routeToXY, MATCH: MATCH,
     TOLERANCE: TOLERANCE, MAX_TRIES: MAX_TRIES, deviation: deviation, withinTolerance: withinTolerance, nextScale: nextScale, nextScaleFromHistory: nextScaleFromHistory, closer: closer,
     MAX_DRAW_POINTS: MAX_DRAW_POINTS, validateDrawing: validateDrawing, drawingToRing: drawingToRing, nearestOnRing: nearestOnRing, toXY: toXY, ringShift: shift,
     MIN_KM: MIN_KM, MAX_KM: MAX_KM, STEP_KM: STEP_KM, DETOUR_GUESS: DETOUR_GUESS, SHAPES: SHAPES, SHAPE_IDS: SHAPE_IDS, shapeById: shapeById, cornerWaypoints: cornerWaypoints, buildPlan: buildPlan, ROUTE_MIN_GAP_MS: ROUTE_MIN_GAP_MS,
@@ -677,7 +831,7 @@ var RIS = (function () {
   $('nW').setAttribute('aria-label', t('nudgeW')); $('nE').setAttribute('aria-label', t('nudgeE'));
 
   // ---- state
-  var S = { mode: 'pick', gps: 'idle', msg: '', results: [], start: null, km: 10, distMsg: '', busy: false, route: null, tryN: 1, dev: 0, shape: 'square', draw: [], drawMsg: '', drawBackup: null, prevShape: 'square' };
+  var S = { mode: 'pick', gps: 'idle', msg: '', results: [], start: null, km: 10, distMsg: '', busy: false, route: null, tryN: 1, dev: 0, shape: 'square', draw: [], drawMsg: '', drawBackup: null, prevShape: 'square', keepNorth: false, options: [], sel: 0, tried: 0, partial: false, stopRequested: false, match: null, angle: 0, within: true };
   var STORE_KEY = 'runinshape.custom.v1', drawLayer = null;
   var lastCallAt = 0, lastRouteAt = 0, searchToken = 0, routeToken = 0, routeLayer = null;
 
@@ -699,13 +853,14 @@ var RIS = (function () {
   function render() {
     var pick = S.mode === 'pick', pin = S.mode === 'pin', done = S.mode === 'done', next = S.mode === 'next', route = S.mode === 'route', draw = S.mode === 'draw';
     show('panePick', pick); show('panePin', pin); show('paneDone', done); show('paneNext', next); show('paneRoute', route); show('paneDraw', draw); show('btnDrawDone', draw);
-    show('btnMake', next); show('btnChange', route);
+    show('btnMake', next); show('btnChange', route); show('btnStop', next && S.busy && S.partial);
+    $('keepNorth').checked = S.keepNorth; $('keepNorth').disabled = S.busy;
     show('cross', pin || draw);
     show('btnSetPin', pin); show('btnCancelPin', pin); show('btnShape', done);
     show('btnBack', next || route || draw);
     $('stepText').textContent = t('stepOf', { step: route ? 3 : next || draw ? 2 : 1, total: 3 });
     $('bar2').className = next || route || draw ? 'on' : ''; $('bar3').className = route ? 'on' : '';
-    $('btnMake').textContent = S.busy ? (S.tryN > 1 ? t('improving', { n: S.tryN, max: RIS.MAX_TRIES }) : t('planning')) : t('makeRoute'); $('btnMake').setAttribute('aria-disabled', S.busy ? 'true' : 'false');
+    $('btnMake').textContent = S.busy ? (S.tried ? t('searching', { n: S.tried }) : t('planning')) : t('makeRoute'); $('btnMake').setAttribute('aria-disabled', S.busy ? 'true' : 'false');
     if (document.activeElement !== $('dist')) $('dist').value = String(S.km);
     show('distMsg', !!S.distMsg); $('distMsgText').textContent = S.distMsg ? t(S.distMsg) : '';
     $('dist').className = 'inp' + (S.distMsg ? ' bad' : ''); $('dist').setAttribute('aria-invalid', S.distMsg ? 'true' : 'false');
@@ -719,7 +874,10 @@ var RIS = (function () {
     document.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(parseFloat(c.dataset.km) === S.km)); });
     if (S.route) { $('routeKm').textContent = RIS.formatKm(S.route.distanceM); $('routeShape').textContent = t('routeShape', { name: t(S.routeShapeId === 'custom' ? 'shCustom' : RIS.shapeById(S.routeShapeId).key) });
       $('routeTarget').textContent = t('routeTarget', { km: RIS.formatKm(S.km * 1000) });
-      var pct = Math.round(Math.abs(S.dev) * 1000) / 10; $('routeDev').textContent = RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.TOLERANCE) ? t('devWithin', { pct: RIS.TOLERANCE * 100 }) : t('devOff', { pct: pct }); }
+      var pct = Math.round(Math.abs(S.dev) * 1000) / 10; $('routeDev').textContent = RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.TOLERANCE) ? t('devWithin', { pct: RIS.TOLERANCE * 100 }) : RIS.withinTolerance(S.route.distanceM, S.km * 1000, RIS.MARGIN) ? t('devMargin', { pct: pct, max: RIS.MARGIN * 100 }) : t('devOff', { pct: pct });
+      $('routeMatch').textContent = S.match === null ? '' : t('routeMatch', { n: Math.round(S.match), word: t(S.match >= 75 ? 'matchGood' : S.match >= 50 ? 'matchOkay' : 'matchRough') });
+      var turned = Math.round(S.angle); $('routeTurn').hidden = !turned; $('routeTurn').textContent = turned ? t('routeTurn', { deg: Math.abs(turned) }) : ''; }
+    renderOptions();
     var denied = S.gps === 'denied';
     show('gpsTag', denied); show('gpsMsg', denied);
     $('btnGps').setAttribute('aria-disabled', denied ? 'true' : 'false');
@@ -929,30 +1087,69 @@ var RIS = (function () {
     var km = readDist(); if (km === null) return;
     if (navigator.onLine === false) { S.distMsg = 'offline'; render(); return; }
     var target = km * 1000, token = ++routeToken;
-    S.busy = true; S.distMsg = ''; S.tryN = 1; render(); say(t('planning'));
-    RIS.searchRoute({
-      start: S.start, shapeId: S.shape, targetM: target, customRing: S.shape === 'custom' ? RIS.drawingToRing(S.draw, S.start) : null,
-      fetchRoute: requestRoute, isCancelled: function () { return token !== routeToken; },
-      onTry: function (n) { S.tryN = n; render(); say(t('improving', { n: n, max: RIS.MAX_TRIES })); }
+    S.busy = true; S.distMsg = ''; S.tried = 0; S.partial = false; S.stopRequested = false; render(); say(t('planning'));
+    var shown = null;
+    RIS.searchShape({
+      start: S.start, shapeId: S.shape, targetM: target, customRing: S.shape === 'custom' ? RIS.drawingToRing(S.draw, S.start) : null, keepNorth: S.keepNorth,
+      maxRequests: 30, maxMs: 90000, fetchRoute: requestRoute,
+      isCancelled: function () { return token !== routeToken; }, shouldStop: function () { return S.stopRequested; },
+      onProgress: function (p) {
+        if (token !== routeToken) return;
+        S.tried = p.requests;
+        if (p.best && p.best !== shown) { // show the best route found so far on the map, so the wait is not blank
+          shown = p.best; S.partial = true; drawRoute(p.best.plan, p.best.route.line); say(t('liveBest', { match: Math.round(p.best.match) }));
+        }
+        render();
+      }
     }).then(function (res) {
       if (res.cancelled) return;
       var best = res.best;
-      S.busy = false;
-      if (!best) { S.distMsg = 'noRoute'; render(); say(t('noRoute')); return; }
-      S.routeShapeId = S.shape; S.route = best.route; S.dev = RIS.deviation(best.route.distanceM, target); S.mode = 'route';
+      S.busy = false; S.partial = false;
+      if (!best) { clearRoute(); S.distMsg = 'noRoute'; render(); say(t('noRoute')); return; }
+      S.routeShapeId = S.shape; S.route = best.route; S.dev = RIS.deviation(best.route.distanceM, target); S.match = best.match; S.angle = best.plan.angle || 0; S.options = res.options || []; S.sel = 0; S.mode = 'route';
       drawRoute(best.plan, best.route.line); render(); say(t('liveRoute', { km: RIS.formatKm(best.route.distanceM) }));
     }).catch(function (err) {
       if (token !== routeToken) return;
       console.error('[RunInShape] route request failed:', err);
-      S.busy = false; S.distMsg = navigator.onLine === false ? 'offline' : 'routeErr'; render(); say(t(S.distMsg));
+      clearRoute(); S.busy = false; S.partial = false; S.distMsg = navigator.onLine === false ? 'offline' : 'routeErr'; render(); say(t(S.distMsg));
     });
   }
-  function clearRoute() { if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; } S.route = null; }
+  // A small drawing of one option: the route (solid) and the ideal shape (dotted), both north up, scaled to fit.
+  function thumbSvg(opt) {
+    var route = RIS.routeToXY(S.start, opt.best.route.line), ideal = opt.best.plan.ideal.map(function (p) { return RIS.toXY(S.start, p); }), all = route.concat(ideal), W = 100;
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    all.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    var k = Math.max(x1 - x0, y1 - y0) || 1, sc = (W - 8) / k, ox = 4 + ((W - 8) - (x1 - x0) * sc) / 2, oy = 4 + ((W - 8) - (y1 - y0) * sc) / 2;
+    var pts = function (a) { return a.map(function (p) { return ((p.x - x0) * sc + ox).toFixed(1) + ',' + ((y1 - p.y) * sc + oy).toFixed(1); }).join(' '); };
+    return '<svg viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true" focusable="false"><polyline points="' + pts(ideal) + '" fill="none" stroke="#8A8A8A" stroke-width="1.6" stroke-dasharray="1 3" stroke-linecap="round"/><polyline points="' + pts(route) + '" fill="none" stroke="#C8400B" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
+  function renderOptions() {
+    var box = $('opts'), many = S.mode === 'route' && S.options.length > 1;
+    show('optsWrap', many); box.textContent = '';
+    if (!many) return;
+    S.options.forEach(function (o, i) {
+      var b = document.createElement('button'), r = o.best.route, pct = Math.round(Math.abs(RIS.deviation(r.distanceM, S.km * 1000)) * 100);
+      b.type = 'button'; b.className = 'opt' + (o.within ? '' : ' far'); b.setAttribute('aria-pressed', String(i === S.sel));
+      b.setAttribute('aria-label', t('optionName', { n: i + 1, match: Math.round(o.best.match), km: RIS.formatKm(r.distanceM), pct: pct }));
+      if (!o.svg) o.svg = thumbSvg(o);
+      b.innerHTML = o.svg + '<span>' + Math.round(o.best.match) + ' \u00b7 ' + RIS.formatKm(r.distanceM) + '</span><small>' + (o.within ? (i === 0 ? t('optBest') : '') : t('optOff', { pct: pct })) + '</small>';
+      b.addEventListener('click', function () { selectOption(i); });
+      box.appendChild(b);
+    });
+  }
+  function selectOption(i) {
+    var o = S.options[i]; if (!o) return;
+    S.sel = i; S.route = o.best.route; S.dev = RIS.deviation(o.best.route.distanceM, S.km * 1000); S.match = o.best.match; S.angle = o.best.plan.angle || 0;
+    drawRoute(o.best.plan, o.best.route.line); render(); say(t('optionLive', { n: i + 1, km: RIS.formatKm(o.best.route.distanceM) }));
+  }
+  function clearRoute() { if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; } S.route = null; S.options = []; S.sel = 0; }
   $('dLess').addEventListener('click', function () { stepDist(-1); });
   $('dMore').addEventListener('click', function () { stepDist(1); });
   $('dist').addEventListener('input', function () { if (S.distMsg) { S.distMsg = ''; render(); } });
   $('dist').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); makeRoute(); } });
   $('btnMake').addEventListener('click', makeRoute);
+  $('btnStop').addEventListener('click', function () { S.stopRequested = true; });
+  $('keepNorth').addEventListener('change', function () { S.keepNorth = $('keepNorth').checked; });
   $('btnChange').addEventListener('click', function () { S.mode = 'next'; render(); });
 
   $('btnGps').addEventListener('click', useLocation);

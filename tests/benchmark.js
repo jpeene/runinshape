@@ -4,7 +4,10 @@
 //   node tests/benchmark.js                       replay recorded router answers (tests/fixtures/routes.json), no network
 //   node tests/benchmark.js --live                ask the public router for answers that are not recorded yet, and record them
 //   node tests/benchmark.js --refresh --live      ignore recorded answers and ask again (the router changes over time)
-//   options: --only=utrecht-dom,heart,10   (every word must match the place id, shape id or km of a case)
+//   --algo=v2                                    run the shape search (RIS.searchShape: free rotation, 20% margin) instead of the old one (default --algo=old);
+//                                                v2 answers are recorded in tests/fixtures/routes-v2.json (the old file is only read)
+//   options: --budget=40 (v2: most router requests per case)  --keepnorth (v2: do not turn the shape)  --vs=tests/baseline/m8-current-build.json (compare with a saved run)
+//            --only=utrecht-dom,heart,10   (every word must match the place id, shape id or km of a case)
 //            --out=tests/baseline/name.json   save the rows and summary as JSON
 //            --gallery=tests/out/gallery.html   write a page with every route drawn next to its ideal shape (for rating by eye)
 //
@@ -18,6 +21,8 @@ const flag = (n) => args.includes('--' + n);
 const val = (n) => { const a = args.find((x) => x.startsWith('--' + n + '=')); return a ? a.slice(n.length + 3) : null; };
 const LIVE = flag('live'), REFRESH = flag('refresh');
 const MATCH_OVERRIDE = val('match') ? JSON.parse(val('match')) : undefined; // e.g. --match={"deadZone":0.01,"zeroAtError":0.06}, to try scoring settings
+const ALGO = val('algo') || 'old', BUDGET = Number(val('budget')) || 40, KEEPNORTH = flag('keepnorth');
+if (ALGO !== 'old' && ALGO !== 'v2') { console.error('--algo must be old or v2'); process.exit(2); }
 const GAP_MS = 1100, UA = 'RunInShape-benchmark/1 (personal tool)';
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -26,9 +31,11 @@ const RIS = ctx.RIS;
 
 // ---- recorded answers: one entry per request, keyed by a hash of the request URL. Lines are stored as encoded polylines (precision 6,
 // the same 6 decimals the router returns, so a replay is exact).
-const FIX = path.join(__dirname, 'fixtures', 'routes.json');
-const cache = { routes: {} };
-if (fs.existsSync(FIX)) Object.assign(cache, JSON.parse(fs.readFileSync(FIX, 'utf8')));
+// Two files: routes.json (answers recorded for the old search) and routes-v2.json. Both are read; new answers go into the file of the chosen algorithm.
+const FIX_OLD = path.join(__dirname, 'fixtures', 'routes.json'), FIX_V2 = path.join(__dirname, 'fixtures', 'routes-v2.json');
+const FIX = ALGO === 'v2' ? FIX_V2 : FIX_OLD, OTHER = ALGO === 'v2' ? FIX_OLD : FIX_V2;
+const readRoutes = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).routes || {} : {});
+const cache = { routes: readRoutes(FIX) }, otherRoutes = readRoutes(OTHER);
 let dirty = 0;
 function saveCache() {
   fs.mkdirSync(path.dirname(FIX), { recursive: true });
@@ -62,14 +69,14 @@ async function liveFetch(url) {
 }
 async function fetchRoute(waypoints) {
   const url = RIS.routeUrl(waypoints), key = fnv(url);
-  if (!cache.routes[key] || REFRESH && !fetchRoute.seen.has(key)) {
+  if ((!cache.routes[key] && !(otherRoutes[key] && !REFRESH)) || REFRESH && !fetchRoute.seen.has(key)) {
     if (!LIVE) { const e = new Error('no recorded answer'); e.code = 'NOFIXTURE'; throw e; }
     const parsed = RIS.parseRoute(await liveFetch(url));
     cache.routes[key] = parsed ? { d: parsed.distanceM, p: encode(parsed.line) } : { bad: 1 };
     if (++dirty >= 10) saveCache();
   }
   fetchRoute.seen.add(key);
-  const e = cache.routes[key];
+  const e = cache.routes[key] || otherRoutes[key]; // an answer recorded for the other algorithm is reused, not copied
   return e.bad ? null : { distanceM: e.d, line: decode(e.p) };
 }
 fetchRoute.seen = new Set();
@@ -97,13 +104,14 @@ async function runCase(c) {
   const start = { lat: c.pl.lat, lon: c.pl.lon }, target = c.km * 1000, t0 = Date.now(), live0 = liveCalls;
   const row = { place: c.pl.id, shape: c.sh, km: c.km }, note = c.note;
   try {
-    const res = await RIS.searchRoute({ start: start, shapeId: c.sh, targetM: target, fetchRoute: fetchRoute });
+    const res = ALGO === 'v2' ? await RIS.searchShape({ start: start, shapeId: c.sh, targetM: target, fetchRoute: fetchRoute, maxRequests: BUDGET, maxMs: 1e9, keepNorth: KEEPNORTH })
+      : await RIS.searchRoute({ start: start, shapeId: c.sh, targetM: target, fetchRoute: fetchRoute });
     row.requests = res.requests; row.tries = res.tries;
     if (!res.best) { row.error = 'no route'; return { row: row }; }
     const best = res.best, sc = RIS.shapeScore(RIS.idealStrokes(start, best.plan), RIS.routeToXY(start, best.route.line), MATCH_OVERRIDE);
     Object.assign(row, { realKm: +(best.route.distanceM / 1000).toFixed(2), devPct: +(RIS.deviation(best.route.distanceM, target) * 100).toFixed(1),
       match: +sc.match.toFixed(1), C: +sc.C.toFixed(1), S: +sc.S.toFixed(1), T: +sc.T.toFixed(1), Epct: +(sc.E * 100).toFixed(2), retracedPct: +(sc.retracedFrac * 100).toFixed(1) });
-    row.seconds = +((Date.now() - t0) / 1000).toFixed(1); row.liveRequests = liveCalls - live0;
+    row.angle = best.angle || 0; row.inMargin = ALGO === 'v2' ? !!res.within : undefined; row.seconds = +((Date.now() - t0) / 1000).toFixed(1); row.liveRequests = liveCalls - live0;
     return { row: row, start: start, best: best, score: sc, note: note };
   } catch (e) {
     row.error = e.code === 'NOFIXTURE' ? 'needs --live (no recorded answer)' : String(e.message || e);
@@ -134,19 +142,29 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
   if (dirty) saveCache();
   const rows = results.map((r) => r.row), ok = rows.filter((r) => !r.error);
   const pad = (s, n) => String(s).padEnd(n);
-  console.log(pad('place', 22) + pad('shape', 8) + pad('km', 4) + pad('real km', 9) + pad('dev %', 8) + pad('match', 7) + pad('C m', 7) + pad('S m', 7) + pad('T m', 7) + pad('retr %', 8) + pad('tries', 6) + 'live req');
+  console.log(pad('place', 22) + pad('shape', 8) + pad('km', 4) + pad('real km', 9) + pad('dev %', 8) + pad('match', 7) + pad('C m', 7) + pad('S m', 7) + pad('T m', 7) + pad('retr %', 8) + pad('angle', 7) + pad('reqs', 6) + 'live req');
   rows.forEach((r) => console.log(r.error ? pad(r.place, 22) + pad(r.shape, 8) + pad(r.km, 4) + r.error
-    : pad(r.place, 22) + pad(r.shape, 8) + pad(r.km, 4) + pad(r.realKm, 9) + pad(r.devPct, 8) + pad(r.match, 7) + pad(r.C, 7) + pad(r.S, 7) + pad(r.T, 7) + pad(r.retracedPct, 8) + pad(r.tries, 6) + r.liveRequests));
+    : pad(r.place, 22) + pad(r.shape, 8) + pad(r.km, 4) + pad(r.realKm, 9) + pad(r.devPct, 8) + pad(r.match, 7) + pad(r.C, 7) + pad(r.S, 7) + pad(r.T, 7) + pad(r.retracedPct, 8) + pad(r.angle, 7) + pad(r.requests, 6) + r.liveRequests));
   const summary = { cases: rows.length, scored: ok.length, failed: rows.length - ok.length, medianMatch: median(ok.map((r) => r.match)), meanMatch: ok.length ? ok.reduce((s, r) => s + r.match, 0) / ok.length : NaN,
-    withinTolerance: ok.filter((r) => Math.abs(r.devPct) <= RIS.TOLERANCE * 100 + 1e-9).length, byShape: {} };
+    withinTolerance: ok.filter((r) => Math.abs(r.devPct) <= RIS.TOLERANCE * 100 + 1e-9).length, within20: ok.filter((r) => Math.abs(r.devPct) <= 20 + 1e-9).length,
+    medianRequests: median(ok.map((r) => r.requests)), algo: ALGO, byShape: {} };
   cases.shapes.forEach((sh) => { const m = ok.filter((r) => r.shape === sh).map((r) => r.match); if (m.length) summary.byShape[sh] = { n: m.length, medianMatch: +median(m).toFixed(1), minMatch: Math.min.apply(null, m) }; });
-  console.log('\nsummary: ' + summary.scored + '/' + summary.cases + ' scored, median match ' + f1(summary.medianMatch) + ', mean ' + f1(summary.meanMatch) + ', distance within ' + RIS.TOLERANCE * 100 + '%: ' + summary.withinTolerance + '/' + summary.scored);
+  console.log('\nsummary: ' + summary.scored + '/' + summary.cases + ' scored, median match ' + f1(summary.medianMatch) + ', mean ' + f1(summary.meanMatch) + ', distance within ' + RIS.TOLERANCE * 100 + '%: ' + summary.withinTolerance + '/' + summary.scored + ', within 20%: ' + summary.within20 + '/' + summary.scored + ', median requests ' + f1(summary.medianRequests));
   Object.keys(summary.byShape).forEach((sh) => console.log('  ' + pad(sh, 8) + 'median ' + f1(summary.byShape[sh].medianMatch) + '  worst ' + f1(summary.byShape[sh].minMatch) + '  (' + summary.byShape[sh].n + ' cases)'));
   console.log('Shape match scale: calibrated on 12 routes rated by eye (18 Dec 2026). About 75+ looked good, 50-75 okay, below 50 bad. Not a percentage.');
+  const vs = val('vs');
+  if (vs) { // per case difference in match with a saved run, and the summary side by side
+    const base = JSON.parse(fs.readFileSync(vs, 'utf8')), key = (r) => r.place + '/' + r.shape + '/' + r.km, was = {};
+    base.rows.forEach((r) => { if (!r.error) was[key(r)] = r; });
+    const both = ok.filter((r) => was[key(r)]), d = both.map((r) => r.match - was[key(r)].match);
+    console.log('\ncompared with ' + vs + ' (' + both.length + ' cases in both):');
+    console.log('  median match ' + f1(median(both.map((r) => was[key(r)].match))) + ' -> ' + f1(median(both.map((r) => r.match))) + ', better in ' + d.filter((x) => x > 1).length + ', same (within 1 point) in ' + d.filter((x) => Math.abs(x) <= 1).length + ', worse in ' + d.filter((x) => x < -1).length);
+    cases.shapes.forEach((sh) => { const b = both.filter((r) => r.shape === sh); if (b.length) console.log('  ' + pad(sh, 8) + 'median ' + f1(median(b.map((r) => was[key(r)].match))) + ' -> ' + f1(median(b.map((r) => r.match))) + '   (distance off by up to ' + Math.max.apply(null, b.map((r) => Math.abs(r.devPct))).toFixed(1) + '%, was ' + Math.max.apply(null, b.map((r) => Math.abs(was[key(r)].devPct))).toFixed(1) + '%)'); });
+  }
   const out = val('out');
   if (out) {
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, JSON.stringify({ meta: { date: new Date().toISOString(), tolerance: RIS.TOLERANCE, maxTries: RIS.MAX_TRIES, match: RIS.MATCH, live: LIVE }, summary: summary, rows: rows }, null, 1) + '\n');
+    fs.writeFileSync(out, JSON.stringify({ meta: { algo: ALGO, budget: ALGO === 'v2' ? BUDGET : undefined, margin: ALGO === 'v2' ? RIS.MARGIN : undefined, date: new Date().toISOString(), tolerance: RIS.TOLERANCE, maxTries: RIS.MAX_TRIES, match: RIS.MATCH, live: LIVE }, summary: summary, rows: rows }, null, 1) + '\n');
     console.log('saved ' + out);
   }
   const cal = val('calibrate');

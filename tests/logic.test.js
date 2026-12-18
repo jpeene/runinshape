@@ -493,4 +493,109 @@ testAsync('searchRoute: an unusable answer with nothing found yet gives best = n
   await assert.rejects(RIS.searchRoute({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: () => Promise.reject(new Error('boom')) }), /boom/);
 });
 
+// ---- shape search (M9)
+test('rotationAngles: 0 first, the range of each shape, only 0 with keepNorth', () => {
+  same(RIS.rotationAngles('heart', false), [0, -15, 15, -30, 30, -45, 45]);
+  same(RIS.rotationAngles('square', false), [0, 15, 30, 45, 60, 75]);
+  same(RIS.rotationAngles('s27', false), [0, -10, 10, -20, 20, -30, 30]);
+  same(RIS.rotationAngles('star', false), [0, 12, 24, 36, 48, 60]);
+  same(RIS.rotationAngles('custom', false).length, 7);
+  same(RIS.rotationAngles('heart', true), [0]);
+});
+test('rotateRing keeps the start at the origin and every length; 90 degrees turns east into north', () => {
+  const r = RIS.rotateRing([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], 90);
+  near(r[0].x, 0, 1e-9); near(r[1].x, 0, 1e-9); near(r[1].y, 1, 1e-9); near(r[2].x, -1, 1e-9);
+});
+test('buildPlan with an angle: same outline length, starts at the start, waypoints turn, angle 0 is unchanged', () => {
+  const a0 = RIS.buildPlan(M8START, 'heart', 10000, 0.7), a30 = RIS.buildPlan(M8START, 'heart', 10000, 0.7, null, 30), none = RIS.buildPlan(M8START, 'heart', 10000, 0.7, null, 0);
+  near(RIS.polylineLengthM(a30.ideal), RIS.polylineLengthM(a0.ideal), 5);
+  near(RIS.haversineM(a30.ideal[0], M8START), 0, 0.01);
+  same(none.waypoints, a0.waypoints);
+  assert(RIS.haversineM(a30.waypoints[5], a0.waypoints[5]) > 100, 'turned');
+  assert.strictEqual(a30.angle, 30);
+});
+test('pickBest details', () => {
+  const c = (d, m) => ({ route: { distanceM: d }, match: m });
+  const r1 = RIS.pickBest([c(10000, 70), c(11000, 80), c(10400, 79)], 10000, 0.2, 2);
+  assert.strictEqual(r1.best.match, 79); assert(r1.within);
+  const r2 = RIS.pickBest([c(10000, 70), c(11000, 90)], 10000, 0.2, 2);
+  assert.strictEqual(r2.best.match, 90, 'a clearly better match beats a closer distance');
+  const r3 = RIS.pickBest([c(15000, 99), c(13000, 50)], 10000, 0.2, 2);
+  assert.strictEqual(r3.within, false); assert.strictEqual(r3.best.route.distanceM, 13000, 'nothing inside: the closest distance');
+  assert.strictEqual(RIS.pickBest([], 10000, 0.2, 2), null);
+  const r4 = RIS.pickBest([c(12000, 80)], 10000, 0.2, 2); assert(r4.within, 'exactly on the margin is inside');
+});
+test('rescale moves the scale by the distance ratio, damped and clamped', () => {
+  near(RIS.rescale(0.7, 5000, 10000), 0.7 * 1.6, 1e-9, 'at most 1.6x'); near(RIS.rescale(0.7, 20000, 10000), 0.7 * 0.6, 1e-9);
+  near(RIS.rescale(0.7, 9000, 10000), 0.7 * 10000 / 9000, 1e-9);
+});
+test('pickOptions: the chosen best first, one per orientation, inside-margin preferred, flags the ones outside, at most max', () => {
+  const c = (angle, d, m) => ({ angle: angle, route: { distanceM: d }, match: m });
+  const best = c(30, 10000, 80);
+  const opts = RIS.pickOptions([c(0, 10000, 60), c(0, 9000, 70), c(30, 10000, 80), c(30, 10100, 75), c(15, 13000, 90), c(45, 10500, 65), c(60, 11000, 50)], 10000, 0.2, best, 4);
+  same(opts.map((o) => o.best.angle), [30, 15, 0, 45], 'best first, then by match; 15 is outside the margin but shown');
+  assert.strictEqual(opts[1].within, false);
+  assert.strictEqual(opts[0].best, best);
+  assert.strictEqual(opts[2].best.match, 70, 'angle 0: the better of two inside the margin');
+  assert.strictEqual(opts.length, 4, 'the 4-limit');
+  const all = RIS.pickOptions([c(15, 13000, 90), c(30, 10000, 80)], 10000, 0.2, c(30, 10000, 80), 6);
+  assert.strictEqual(all.length, 2); assert.strictEqual(all[1].within, false, 'outside the margin is flagged, not hidden'); assert.strictEqual(all[1].best.match, 90);
+  assert.strictEqual(RIS.pickOptions([], 10000, 0.2, null, 6).length, 0);
+});
+testAsync('searchShape offers several different orientations as options, the first being best', async () => {
+  const res = await RIS.searchShape({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: bearingRouter(30) });
+  assert(res.options.length >= 3 && res.options.length <= 6, 'options ' + res.options.length);
+  assert.strictEqual(res.options[0].best, res.best);
+  assert.strictEqual(new Set(res.options.map((o) => o.best.angle)).size, res.options.length, 'all different orientations');
+});
+// A pretend router for the square: follows the waypoints exactly (and the route is 1.3x as long) when the shape was turned by 30 degrees,
+// and wobbles all over the place for any other angle. The first waypoint after the start shows which way the shape was turned.
+function bearingRouter(goodDeg, calls) {
+  return (wps) => {
+    if (calls) calls.push(wps);
+    const xy = wps.map((p) => RIS.toXY(wps[0], p)), a = Math.atan2(xy[1].y, xy[1].x) * 180 / Math.PI;
+    const size = Math.max(...xy.map((p) => Math.hypot(p.x, p.y)));
+    const good = Math.abs(a - goodDeg) < 1;
+    const line = wps.map((p, i) => (good || i === 0 || i === wps.length - 1) ? p : RIS.nudgeLatLon(p.lat, p.lon, 0, 0.12 * size * Math.sin(i * 1.7)));
+    return Promise.resolve({ distanceM: RIS.polylineLengthM(wps) * 1.3, line: line });
+  };
+}
+testAsync('searchShape finds the orientation that looks best, and reports the stages through onProgress', async () => {
+  const stages = new Set();
+  const res = await RIS.searchShape({ start: M8START, shapeId: 'square', targetM: 10000, fetchRoute: bearingRouter(30), onProgress: (p) => stages.add(p.stage) });
+  assert(res.best && res.within, 'found one'); assert.strictEqual(res.best.angle, 30); assert(res.best.match > 90, 'match ' + res.best.match);
+  assert(RIS.withinTolerance(res.best.route.distanceM, 10000, RIS.MARGIN), 'inside the margin');
+  assert(['scale', 'angles'].every((s) => stages.has(s)), 'stages ' + [...stages]);
+  assert(res.requests >= 6 && res.requests <= 40, 'requests ' + res.requests);
+});
+testAsync('searchShape with keepNorth only tries angle 0', async () => {
+  const res = await RIS.searchShape({ start: M8START, shapeId: 'square', targetM: 10000, keepNorth: true, fetchRoute: bearingRouter(30) });
+  assert.strictEqual(res.best.angle, 0); assert(res.requests <= RIS.MAX_TRIES);
+});
+testAsync('searchShape never uses more requests than maxRequests, and stops on shouldStop with the best so far', async () => {
+  const calls = [];
+  const res = await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, maxRequests: 4, fetchRoute: bearingRouter(0, calls) });
+  assert(res.requests <= 4 && calls.length <= 4, 'requests ' + res.requests);
+  let n = 0;
+  const res2 = await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: (w) => { n++; return bearingRouter(0)(w); }, shouldStop: () => n >= 2 });
+  assert(res2.best && res2.requests === 2 && n === 2, 'stopped after ' + n);
+});
+testAsync('searchShape stops when the time budget is used up', async () => {
+  let t = 0;
+  const res = await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, maxMs: 3000, now: () => t, fetchRoute: (w) => { t += 1000; return bearingRouter(0)(w); } });
+  assert(res.requests <= 3, 'requests ' + res.requests); assert(res.best);
+});
+testAsync('searchShape when a newer request replaced it: cancelled', async () => {
+  assert.strictEqual((await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: bearingRouter(0), isCancelled: () => true })).cancelled, true);
+});
+testAsync('searchShape: nothing inside the margin gives the closest route and within = false; no usable answer gives best = null; failure with nothing rejects', async () => {
+  const far = await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: (w) => bearingRouter(0)(w).then((r) => Object.assign(r, { distanceM: r.distanceM * 5 })), maxRequests: 6 });
+  assert(far.best && far.within === false);
+  assert.strictEqual((await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: () => Promise.resolve(null) })).best, null);
+  await assert.rejects(RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: () => Promise.reject(new Error('boom')) }), /boom/);
+  let n = 0;
+  const kept = await RIS.searchShape({ start: M8START, shapeId: 'heart', targetM: 10000, fetchRoute: (w) => (++n <= 2 ? bearingRouter(0)(w) : Promise.reject(new Error('boom'))) });
+  assert(kept.best, 'a later failure keeps what was found');
+});
+
 Promise.all(pending).then(() => console.log('\n' + passed + ' passed' + (process.exitCode ? ', some FAILED' : '')));
